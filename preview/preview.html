@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Element Snapshot preview</title>
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true">◇</span><div><strong>Element Snapshot</strong><span id="meta">Loading capture…</span></div></div>
+    <nav>
+      <button id="copy" class="quiet" type="button">Copy HTML</button>
+      <button id="download" class="quiet" type="button">Save HTML</button>
+      <button id="bundle" class="primary" type="button">Export ZIP</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="workspace">
+      <div class="section-head">
+        <div><h1>Preview</h1><p id="previewSafety">Scripts are disabled in this isolated frame.</p></div>
+        <div class="preview-tools">
+          <div class="background-control" title="Change only the preview background">
+            <span>Background</span>
+            <button id="previewBackground" class="background-toggle" type="button" data-background="white" aria-label="Switch preview background to black" aria-pressed="false">
+              <span class="background-option white">White</span>
+              <span class="background-option black">Black</span>
+            </button>
+          </div>
+          <button id="refresh" class="icon" type="button" title="Refresh preview" aria-label="Refresh preview">↻</button>
+        </div>
+      </div>
+      <iframe id="preview" sandbox="allow-same-origin" title="Extracted element preview"></iframe>
+    </section>
+
+    <aside>
+      <section class="panel bundle-card">
+        <h2>ZIP bundle</h2>
+        <p class="muted">Creates <code>index.html</code> and an <code>assets/</code> folder with rewritten paths.</p>
+        <label><input id="extractEmbedded" type="checkbox" checked><span>Extract embedded images<small>Moves base64 and data URL assets into files</small></span></label>
+        <label><input id="extractSvg" type="checkbox" checked><span>Extract inline SVG icons<small>Saves each top-level SVG as a reusable file</small></span></label>
+        <label><input id="includeRemote" type="checkbox" checked><span>Include remote assets<small>Asks for site access only when exporting</small></span></label>
+      </section>
+
+      <section class="panel stats" aria-label="Capture statistics">
+        <div class="coral"><span>Elements</span><strong id="nodes">—</strong></div>
+        <div class="lime"><span>HTML size</span><strong id="size">—</strong></div>
+        <div class="purple"><span>Dimensions</span><strong id="dimensions">—</strong></div>
+        <div class="green"><span title="Four printable ASCII characters per pseudo-token; other characters count individually">Est. input tokens</span><strong id="tokens">—</strong></div>
+      </section>
+
+      <section class="code-panel">
+        <div class="section-head"><div><h2>Generated HTML</h2><p class="muted">Clean, standalone source</p></div></div>
+        <textarea id="code" spellcheck="false" readonly></textarea>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="../shared/quadtokens.js"></script>
+  <script src="export.js"></script>
+  <script src="preview.js"></script>
+</body>
+</html>

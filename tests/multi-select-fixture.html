@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Multi-selection capture fixture</title>
+  <style>
+    body { margin: 20px; color: #eee; background: #111; font: 16px system-ui; }
+    section { width: 320px; margin-bottom: 12px; padding: 12px; border-radius: 8px; }
+    #first { background: #8558e8; } #unrelated { background: #e97559; } #second { background: #5fc479; color: #111; }
+    iframe { display: block; width: 360px; height: 180px; margin-top: 12px; border: 1px solid #555; }
+  </style>
+</head>
+<body>
+  <section id="first">First selected <span id="nested">nested child</span></section>
+  <section id="unrelated">Must not be captured</section>
+  <section id="second">Second selected</section>
+  <strong id="result">Testing…</strong>
+  <iframe id="baseline" data-element-snapshot-ui aria-hidden="true"></iframe>
+  <iframe id="snapshot" data-element-snapshot-ui title="Captured selections"></iframe>
+  <script src="../content/capture.js"></script>
+  <script>
+    (async () => {
+      const snapshot = await globalThis.ElementSnapshotCapture.createSnapshotBuilder({
+        options: { removeHidden: true, capturePseudo: false, stripPageMetadata: false },
+        marker: "data-element-snapshot-ui",
+        baselineFrame: document.querySelector("#baseline")
+      }).buildSnapshot([
+        document.querySelector("#second"),
+        document.querySelector("#nested"),
+        document.querySelector("#first")
+      ]);
+      const firstPosition = snapshot.html.indexOf("First selected");
+      const secondPosition = snapshot.html.indexOf("Second selected");
+      const passed = snapshot.selectionCount === 2
+        && firstPosition !== -1
+        && firstPosition < secondPosition
+        && !snapshot.html.includes("Must not be captured");
+      document.querySelector("#result").textContent = passed ? "PASS: clean ordered multi-selection" : "FAIL: inspect multi-selection HTML";
+      document.querySelector("#snapshot").srcdoc = snapshot.html;
+    })();
+  </script>
+</body>
+</html>

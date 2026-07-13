@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Style fidelity capture fixture</title>
+  <style>
+    body { margin: 20px; color: #eee; background: #111; font: 16px/1.4 Arial, sans-serif; }
+    #subject { width: 260px; color: #eee; }
+    #subject a { color: #e5e252; text-decoration: none; }
+    .bottom-only { margin-block: 8px; padding-bottom: 5px; border-bottom: 1px solid #777; }
+    .hoverable { padding: 6px 10px; color: inherit; background: #333; border: 0; }
+    .hoverable.simulated-hover { color: #111; background: #e97559; }
+    iframe { display: block; width: 300px; height: 130px; margin-top: 12px; border: 1px solid #555; }
+  </style>
+</head>
+<body>
+  <div id="subject">
+    <a href="https://example.com">No underline</a>
+    <div class="bottom-only"><span>Bottom border only</span></div>
+    <button class="hoverable simulated-hover">Hover me</button>
+  </div>
+  <strong id="result">Testing…</strong>
+  <iframe id="baseline" hidden aria-hidden="true"></iframe>
+  <iframe id="snapshot" title="Captured style fixture"></iframe>
+  <script src="../content/capture.js"></script>
+  <script>
+    (async () => {
+      const subject = document.querySelector("#subject");
+      const hoverState = globalThis.ElementSnapshotCapture.createSnapshotBuilder;
+      const builder = hoverState({
+        options: { removeHidden: true, capturePseudo: false, stripPageMetadata: false },
+        marker: "data-element-snapshot-ui",
+        baselineFrame: document.querySelector("#baseline")
+      });
+      const hovered = builder.captureHoverState(subject);
+      document.querySelector(".hoverable").classList.remove("simulated-hover");
+      const snapshot = await builder.buildSnapshot(subject, hovered);
+      const parsed = new DOMParser().parseFromString(snapshot.html, "text/html");
+      const link = parsed.querySelector("a");
+      const border = parsed.querySelector(".bottom-only");
+      const button = parsed.querySelector("button");
+      const fontCount = (snapshot.html.match(/font-family:/g) || []).length;
+      const passed = link.style.textDecorationLine === "none"
+        && border.style.borderBottomStyle === "solid"
+        && !border.style.borderLeftStyle
+        && button.style.color === "rgb(238, 238, 238)"
+        && snapshot.html.includes(":hover{")
+        && fontCount === 1;
+      document.querySelector("#result").textContent = passed ? "PASS: link, border, hover, compact styles" : "FAIL: inspect generated HTML";
+      document.querySelector("#snapshot").srcdoc = snapshot.html;
+    })();
+  </script>
+</body>
+</html>

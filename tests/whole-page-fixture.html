@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Whole-page capture fixture</title>
+  <style>
+    html { background: rgb(21, 22, 24); }
+    body { min-height: 900px; margin: 0; color: #eee; font: 16px system-ui; }
+    main { padding: 24px; }
+    iframe { width: 420px; height: 180px; margin: 12px 24px; border: 1px solid #666; }
+  </style>
+</head>
+<body>
+  <main><h1>Whole page</h1><p>Visible page content</p><strong id="result">Testing…</strong></main>
+  <div data-element-snapshot-ui>Capture overlay must not appear</div>
+  <iframe id="baseline" data-element-snapshot-ui aria-hidden="true"></iframe>
+  <iframe id="snapshot" data-element-snapshot-ui title="Captured whole page"></iframe>
+  <script src="../content/capture.js"></script>
+  <script>
+    (async () => {
+      const snapshot = await globalThis.ElementSnapshotCapture.createSnapshotBuilder({
+        options: { removeHidden: true, capturePseudo: false, stripPageMetadata: false },
+        marker: "data-element-snapshot-ui",
+        baselineFrame: document.querySelector("#baseline")
+      }).buildSnapshot(document.body);
+      const bodyCount = (snapshot.html.match(/<body\b/gi) || []).length;
+      const passed = bodyCount === 1
+        && snapshot.capturesWholePage === true
+        && !snapshot.html.includes("Capture overlay must not appear")
+        && snapshot.html.includes("background-color:rgb(21, 22, 24)")
+        && snapshot.height >= 900;
+      document.querySelector("#result").textContent = passed ? "PASS: valid whole-page snapshot" : "FAIL: inspect whole-page HTML";
+      document.querySelector("#snapshot").srcdoc = snapshot.html;
+    })();
+  </script>
+</body>
+</html>

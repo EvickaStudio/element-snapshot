@@ -1,0 +1,35 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { ZipArchive, cleanName, crc32, decodeDataUrl } = require("../preview/export.js");
+
+test("crc32 uses the ZIP-compatible checksum", () => {
+  assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
+});
+
+test("data URLs decode base64 and percent-encoded content", () => {
+  const base64 = decodeDataUrl("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=");
+  assert.equal(base64.mime, "image/svg+xml");
+  assert.equal(new TextDecoder().decode(base64.bytes), "<svg></svg>");
+
+  const plain = decodeDataUrl("data:text/plain,hello%20world");
+  assert.equal(new TextDecoder().decode(plain.bytes), "hello world");
+});
+
+test("file names are portable and bounded", () => {
+  assert.equal(cleanName("  logo icon (final).svg?cache=1"), "logo-icon-final-.svg");
+  assert.ok(cleanName("x".repeat(200)).length <= 70);
+});
+
+test("ZIP archives contain valid local, central, and end records", async () => {
+  const archive = new ZipArchive(new Date(2024, 0, 2, 3, 4, 6));
+  archive.add("index.html", "<!doctype html><p>Hello</p>");
+  archive.add("assets/icon.svg", new TextEncoder().encode("<svg/>"));
+  const bytes = new Uint8Array(await archive.build().arrayBuffer());
+  const data = new DataView(bytes.buffer);
+
+  assert.equal(data.getUint32(0, true), 0x04034b50);
+  assert.equal(data.getUint32(bytes.length - 22, true), 0x06054b50);
+  assert.equal(data.getUint16(bytes.length - 12, true), 2);
+  const centralOffset = data.getUint32(bytes.length - 6, true);
+  assert.equal(data.getUint32(centralOffset, true), 0x02014b50);
+});

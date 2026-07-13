@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SVG sprite capture fixture</title>
+  <style>
+    body { margin: 20px; color: white; background: #111; font: 16px system-ui; }
+    #source-sprite { display: none; }
+    button { width: 44px; height: 44px; color: #e5e252; background: #222; border: 1px solid #555; border-radius: 50%; }
+    button svg { width: 22px; height: 22px; fill: currentColor; }
+    iframe { display: block; width: 120px; height: 80px; margin-top: 12px; border: 1px solid #555; background: #111; }
+  </style>
+</head>
+<body>
+  <svg id="source-sprite"><symbol id="fixture-close" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2"/></symbol></svg>
+  <button id="target" aria-label="Close"><svg viewBox="0 0 16 16"><use href="#fixture-close"></use></svg></button>
+  <strong id="result">Testing…</strong>
+  <iframe id="baseline" aria-hidden="true"></iframe>
+  <iframe id="snapshot" title="Captured SVG sprite"></iframe>
+  <script src="../content/capture.js"></script>
+  <script>
+    (async () => {
+      const snapshot = await globalThis.ElementSnapshotCapture.createSnapshotBuilder({
+        options: { removeHidden: true, capturePseudo: false, stripPageMetadata: false },
+        marker: "data-element-snapshot-ui",
+        baselineFrame: document.querySelector("#baseline")
+      }).buildSnapshot(document.querySelector("#target"));
+      const resolved = snapshot.html.includes('id="fixture-close"') && snapshot.html.includes("data-element-snapshot-definitions");
+      document.querySelector("#result").textContent = resolved ? "PASS: referenced symbol copied" : "FAIL: symbol missing";
+      document.querySelector("#snapshot").srcdoc = snapshot.html;
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Element Snapshot</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header>
+      <span class="mark" aria-hidden="true">◇</span>
+      <div><h1>Element Snapshot</h1><p>Clean capture for HTML or ZIP</p></div>
+    </header>
+
+    <fieldset>
+      <legend>Capture options</legend>
+      <label class="option-coral"><input id="removeHidden" type="checkbox" checked><span>Remove hidden elements<small>Skips <code>display:none</code> and hidden content</small></span></label>
+      <label class="option-lime"><input id="capturePseudo" type="checkbox" checked><span>Capture generated icons<small>Preserves visible <code>::before</code> and <code>::after</code></small></span></label>
+      <label class="option-green"><input id="captureAnimations" type="checkbox"><span>Preserve motion<small>Recreates CSS keyframes and hover transitions</small></span></label>
+      <label class="option-gray"><input id="stripPageMetadata" type="checkbox"><span>Strip page metadata<small>Removes classes, tracking data, and unused IDs</small></span></label>
+    </fieldset>
+
+    <div class="capture-actions">
+      <button id="select" type="button"><span>Select an element</span><kbd>Esc</kbd></button>
+      <button id="page" type="button"><span>Capture whole page</span><span aria-hidden="true">↗</span></button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p class="hint">Shift adds · Ctrl/Cmd toggles · Enter finishes · Esc cancels · Nothing uploaded.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
