@@ -2,6 +2,7 @@
   "use strict";
 
   const encoder = new TextEncoder();
+  const maxZipEntries = 65535;
   const mimeExtensions = {
     "image/avif": "avif", "image/bmp": "bmp", "image/gif": "gif", "image/jpeg": "jpg",
     "image/png": "png", "image/svg+xml": "svg", "image/webp": "webp", "image/x-icon": "ico",
@@ -48,6 +49,7 @@
     }
 
     add(name, value) {
+      if (this.entries.length >= maxZipEntries) throw new Error(`ZIP exceeds the ${maxZipEntries.toLocaleString()} entry limit`);
       const data = typeof value === "string" ? encoder.encode(value) : value;
       this.entries.push({ name, data, crc: crc32(data) });
     }
@@ -56,8 +58,8 @@
       const localParts = [];
       const centralParts = [];
       let localOffset = 0;
-      const dosTime = (this.date.getHours() << 11) | (this.date.getMinutes() << 5) | (this.date.getSeconds() >> 1);
-      const dosDate = ((this.date.getFullYear() - 1980) << 9) | ((this.date.getMonth() + 1) << 5) | this.date.getDate();
+      const dosTime = (this.date.getUTCHours() << 11) | (this.date.getUTCMinutes() << 5) | (this.date.getUTCSeconds() >> 1);
+      const dosDate = ((this.date.getUTCFullYear() - 1980) << 9) | ((this.date.getUTCMonth() + 1) << 5) | this.date.getUTCDate();
 
       for (const entry of this.entries) {
         const name = encoder.encode(entry.name);
@@ -100,17 +102,23 @@
     }
   }
 
-  function decodeDataUrl(url) {
+  function decodeDataUrl(url, maxBytes = Infinity) {
     const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/i.exec(url);
     if (!match) throw new Error("Invalid data URL");
     const mime = (match[1] || "text/plain").toLowerCase();
     if (match[2]) {
-      const binary = atob(match[3].replace(/\s/g, ""));
+      const encoded = match[3].replace(/\s/g, "");
+      if (encoded.length > Math.ceil(maxBytes / 3) * 4 + 4) throw new Error("asset exceeds encoded data URL limit");
+      const binary = atob(encoded);
+      if (binary.length > maxBytes) throw new Error("asset exceeds decoded data URL limit");
       const bytes = new Uint8Array(binary.length);
       for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
       return { mime, bytes };
     }
-    return { mime, bytes: encoder.encode(decodeURIComponent(match[3])) };
+    if (match[3].length > maxBytes * 3) throw new Error("asset exceeds encoded data URL limit");
+    const bytes = encoder.encode(decodeURIComponent(match[3]));
+    if (bytes.length > maxBytes) throw new Error("asset exceeds decoded data URL limit");
+    return { mime, bytes };
   }
 
   function cleanName(value) {
@@ -134,11 +142,13 @@
     const options = {
       extractEmbedded: true,
       extractSvg: true,
-      includeRemote: true,
       maxAssetBytes: 25 * 1024 * 1024,
       maxTotalBytes: 100 * 1024 * 1024,
+      maxAssetCount: 5000,
+      maxHtmlBytes: 50 * 1024 * 1024,
       ...requested
     };
+    if (typeof html !== "string" || html.length > options.maxHtmlBytes) throw new Error("snapshot HTML exceeds safety limit");
     const documentCopy = new DOMParser().parseFromString(html, "text/html");
     const archive = new ZipArchive();
     const warnings = [];
@@ -170,6 +180,7 @@
     }
 
     function store(bytes, mime, source) {
+      if (assetCount >= options.maxAssetCount) throw new Error(`bundle exceeds ${options.maxAssetCount.toLocaleString()} asset limit`);
       if (bytes.length > options.maxAssetBytes) throw new Error(`asset exceeds ${Math.round(options.maxAssetBytes / 1048576)} MB limit`);
       if (totalAssetBytes + bytes.length > options.maxTotalBytes) throw new Error(`bundle exceeds ${Math.round(options.maxTotalBytes / 1048576)} MB asset limit`);
       assetCount += 1;
@@ -183,44 +194,40 @@
     async function localize(raw, label) {
       if (!raw || raw.startsWith("#")) return raw;
       if (raw.startsWith("data:") && !options.extractEmbedded) return raw;
-      if (/^https?:/i.test(raw) && !options.includeRemote) return raw;
-      if (!/^(data:|https?:)/i.test(raw)) return raw;
-
-      let cacheKey = raw;
-      let suffix = "";
       if (/^https?:/i.test(raw)) {
-        const parsed = new URL(raw);
-        suffix = parsed.hash;
-        parsed.hash = "";
-        cacheKey = parsed.href;
+        warnings.push(`${label || raw}: remote asset references are not included`);
+        return "";
       }
-      if (localized.has(cacheKey)) return localized.get(cacheKey) + suffix;
+      if (!/^data:/i.test(raw)) return /^blob:/i.test(raw) ? "" : raw;
+      if (localized.has(raw)) return localized.get(raw);
 
       try {
-        let bytes;
-        let mime;
-        if (raw.startsWith("data:")) {
-          ({ bytes, mime } = decodeDataUrl(raw));
-        } else {
-          const response = await fetch(cacheKey, { credentials: "omit", referrerPolicy: "no-referrer" });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const blob = await response.blob();
-          mime = blob.type || "application/octet-stream";
-          bytes = new Uint8Array(await blob.arrayBuffer());
-        }
-        const local = store(bytes, mime, label || cacheKey);
-        localized.set(cacheKey, local);
-        return local + suffix;
+        const { bytes, mime } = decodeDataUrl(raw, Math.min(options.maxAssetBytes, options.maxTotalBytes - totalAssetBytes));
+        const local = store(bytes, mime, label || raw);
+        localized.set(raw, local);
+        return local;
       } catch (error) {
         warnings.push(`${label || raw}: ${error.message}`);
-        return raw;
+        return "";
+      }
+    }
+
+    for (const node of queryAll("script,noscript,iframe,object,embed,link")) node.remove();
+    for (const node of queryAll("meta[http-equiv]")) {
+      if (node.getAttribute("http-equiv").toLowerCase() !== "content-security-policy") node.remove();
+    }
+    for (const node of queryAll("*")) {
+      for (const attribute of [...node.attributes]) {
+        const name = attribute.name.toLowerCase();
+        if (name.startsWith("on") || name === "srcdoc" || /^(?:javascript|vbscript):/i.test(attribute.value.trim())) {
+          node.removeAttribute(attribute.name);
+        }
       }
     }
 
     const references = [
       ["img[src],input[type=image][src],audio[src],video[src],source[src]", "src"],
       ["video[poster]", "poster"],
-      ["object[data]", "data"],
       ["image[href],use[href]", "href"],
       ["image[xlink\\:href],use[xlink\\:href]", "xlink:href"]
     ];
@@ -310,6 +317,18 @@
     }
 
     documentCopy.querySelector("base")?.remove();
+    let contentPolicy = queryAll("meta[http-equiv]").find(
+      (node) => node.getAttribute("http-equiv").toLowerCase() === "content-security-policy"
+    );
+    if (!contentPolicy) {
+      contentPolicy = documentCopy.createElement("meta");
+      contentPolicy.setAttribute("http-equiv", "Content-Security-Policy");
+      documentCopy.head.prepend(contentPolicy);
+    }
+    contentPolicy.setAttribute(
+      "content",
+      "default-src 'none'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; style-src 'unsafe-inline'; form-action 'none'"
+    );
     const bundledHtml = `<!doctype html>\n${documentCopy.documentElement.outerHTML}`;
     archive.add("index.html", bundledHtml);
     progress({ phase: "complete", assetCount, totalAssetBytes });

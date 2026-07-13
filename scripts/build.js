@@ -4,6 +4,7 @@ const { ZipArchive } = require("../preview/export.js");
 
 const projectRoot = path.resolve(__dirname, "..");
 const releaseEntries = [
+  "LICENSE",
   "manifest.json",
   "background.js",
   "content",
@@ -30,7 +31,8 @@ async function build() {
   if (!manifest.version) throw new Error("Manifest version is required.");
 
   const files = releaseEntries.flatMap(collectFiles).sort();
-  const archive = new ZipArchive();
+  // A fixed UTC timestamp makes reviewer rebuilds byte-for-byte reproducible.
+  const archive = new ZipArchive(new Date("1980-01-01T00:00:00.000Z"));
   for (const relative of files) {
     const bytes = new Uint8Array(fs.readFileSync(path.join(projectRoot, relative)));
     archive.add(relative, bytes);

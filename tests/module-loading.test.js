@@ -10,8 +10,36 @@ test("capture module is exported on the shared script global", () => {
 
   assert.equal(typeof context.globalThis.ElementSnapshotCapture, "object");
   assert.equal(typeof context.globalThis.ElementSnapshotCapture.createSnapshotBuilder, "function");
+  assert.equal(
+    context.globalThis.ElementSnapshotCapture.escapeHtmlAttribute('en" onload="alert(1)'),
+    "en&quot; onload=&quot;alert(1)"
+  );
+  assert.equal(context.globalThis.ElementSnapshotCapture.isUnsafeUrl("javascript:alert(1)", "href", { localName: "a" }), true);
+  assert.equal(context.globalThis.ElementSnapshotCapture.isUnsafeUrl("data:text/html,active", "formaction", { localName: "button" }), true);
+  assert.equal(context.globalThis.ElementSnapshotCapture.isUnsafeUrl("data:image/png;base64,AA==", "src", { localName: "img" }), false);
+  assert.match(source, /form-action 'none'/);
+  assert.match(source, /"STYLE", "LINK", "META"/);
   assert.deepEqual(
     Array.from(context.globalThis.ElementSnapshotCapture.parseFontFamilies('"CursorGothic", "Cursor Gothic Fallback", system-ui')),
     ["cursorgothic", "cursor gothic fallback", "system-ui"]
   );
+});
+
+test("background hands a pending snapshot to the preview exactly once", async () => {
+  let listener;
+  const browser = {
+    storage: { local: { remove: async () => {} } },
+    runtime: {
+      getURL: (path) => `moz-extension://test/${path}`,
+      onMessage: { addListener: (value) => { listener = value; } }
+    },
+    tabs: { create: async ({ url }) => ({ id: 7, url }) }
+  };
+  const context = vm.createContext({ browser });
+  vm.runInContext(fs.readFileSync(require.resolve("../background.js"), "utf8"), context);
+
+  const snapshot = { html: "<p>captured</p>" };
+  await listener({ type: "element-snapshot-ready", snapshot });
+  assert.deepEqual(await listener({ type: "element-snapshot-take" }), snapshot);
+  assert.equal(await listener({ type: "element-snapshot-take" }), null);
 });

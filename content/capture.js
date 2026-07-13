@@ -1,7 +1,13 @@
 (function (global) {
   "use strict";
 
-  const skippedTags = new Set(["SCRIPT", "NOSCRIPT", "STYLE", "META", "BASE"]);
+  const skippedTags = new Set(["SCRIPT", "NOSCRIPT", "STYLE", "LINK", "META", "BASE", "IFRAME", "OBJECT", "EMBED"]);
+  const urlAttributes = ["src", "href", "poster", "action", "formaction", "cite", "data", "xlink:href"];
+  const maxCaptureNodes = 20000;
+  const maxSvgDefinitionNodes = 5000;
+  const maxCanvasPixels = 16 * 1024 * 1024;
+  const maxSnapshotBytes = 50 * 1024 * 1024;
+  const maxSnapshotCharacters = Math.floor(maxSnapshotBytes / 4);
   const visualProperties = new Set([
     "appearance", "aspect-ratio", "backdrop-filter", "box-sizing", "box-shadow", "caption-side", "clear", "clip-path", "color", "content", "cursor", "direction", "display", "filter", "float", "isolation", "mix-blend-mode", "object-fit", "object-position", "opacity", "order", "perspective", "perspective-origin", "pointer-events", "position", "resize", "table-layout", "transform", "transform-origin", "transform-style", "translate", "rotate", "scale", "unicode-bidi", "vertical-align", "visibility", "z-index", "zoom",
     "font-family", "font-feature-settings", "font-kerning", "font-size", "font-stretch", "font-style", "font-variant-caps", "font-variant-ligatures", "font-variant-numeric", "font-weight", "letter-spacing", "line-height", "tab-size", "text-align", "text-align-last", "text-decoration-color", "text-decoration-line", "text-decoration-style", "text-decoration-thickness", "text-indent", "text-overflow", "text-shadow", "text-transform", "text-underline-offset", "text-wrap-mode", "text-wrap-style", "white-space-collapse", "word-break", "word-spacing", "overflow-wrap", "hyphens",
@@ -34,6 +40,18 @@
 
   function safeStyleSheet(value) {
     return value.replace(/</g, "\\3c ");
+  }
+
+  function escapeHtmlAttribute(value) {
+    return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function isUnsafeUrl(value, attribute, source) {
+    const normalized = String(value || "").trim();
+    if (/^(?:javascript|vbscript):/i.test(normalized)) return true;
+    if (!/^data:/i.test(normalized)) return false;
+    if (attribute === "action" || attribute === "formaction") return true;
+    return (attribute === "href" || attribute === "xlink:href") && source?.localName?.toLowerCase() === "a";
   }
 
   function createSnapshotBuilder({ options, marker, baselineFrame, onProgress = () => {} }) {
@@ -302,9 +320,9 @@
         if (options.stripPageMetadata && (name === "class" || name.startsWith("data-") || name === "integrity")) clone.removeAttribute(attribute.name);
       }
 
-      for (const attribute of ["src", "href", "poster", "action", "cite", "data", "xlink:href"]) {
+      for (const attribute of urlAttributes) {
         const value = source.getAttribute(attribute);
-        if (/^\s*javascript:/i.test(value || "")) clone.removeAttribute(attribute);
+        if (isUnsafeUrl(value, attribute, source)) clone.removeAttribute(attribute);
         else if (value) clone.setAttribute(attribute, absoluteUrl(value));
       }
 
@@ -335,9 +353,12 @@
       return parts.join(" > ");
     }
 
-    function createClone(source) {
+    function createClone(source, captureBudget) {
       if (source instanceof HTMLCanvasElement) {
         try {
+          const pixels = source.width * source.height;
+          if (pixels > maxCanvasPixels || captureBudget.canvasPixels + pixels > maxCanvasPixels) return source.cloneNode(false);
+          captureBudget.canvasPixels += pixels;
           const image = document.createElement("img");
           image.src = source.toDataURL("image/png");
           image.alt = source.getAttribute("aria-label") || "Captured canvas";
@@ -394,15 +415,47 @@
     }
 
     function sanitizeSvgDefinition(definition) {
-      definition.querySelectorAll("script,noscript").forEach((node) => node.remove());
+      definition.querySelectorAll("script,noscript,iframe,object,embed").forEach((node) => node.remove());
       for (const node of [definition, ...definition.querySelectorAll("*")]) {
         for (const attribute of [...node.attributes]) {
-          if (attribute.name.toLowerCase().startsWith("on")) node.removeAttribute(attribute.name);
+          const name = attribute.name.toLowerCase();
+          if (name.startsWith("on") || name === "srcdoc" || isUnsafeUrl(attribute.value, name, node)) {
+            node.removeAttribute(attribute.name);
+          }
         }
       }
     }
 
-    function referencedSvgDefinitions(clone) {
+    function cloneSvgDefinition(source, captureBudget) {
+      const chargeElement = (element) => {
+        captureBudget.svgDefinitionNodes += 1;
+        if (captureBudget.svgDefinitionNodes > maxSvgDefinitionNodes) throw new Error("Referenced SVG definitions exceed the element safety limit");
+        for (const attribute of element.attributes) captureBudget.sourceCharacters += attribute.name.length + attribute.value.length;
+        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
+      };
+
+      chargeElement(source);
+      const definition = source.cloneNode(false);
+      const queue = [{ source, clone: definition }];
+      for (let index = 0; index < queue.length; index += 1) {
+        const pair = queue[index];
+        for (const child of pair.source.childNodes) {
+          if (child.nodeType === Node.TEXT_NODE) {
+            captureBudget.sourceCharacters += child.data.length;
+            if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
+            pair.clone.append(child.cloneNode());
+          } else if (child instanceof Element && !skippedTags.has(child.tagName)) {
+            chargeElement(child);
+            const childClone = child.cloneNode(false);
+            pair.clone.append(childClone);
+            queue.push({ source: child, clone: childClone });
+          }
+        }
+      }
+      return definition;
+    }
+
+    function referencedSvgDefinitions(clone, captureBudget) {
       const pending = [];
       for (const node of [clone, ...clone.querySelectorAll("*")]) pending.push(...localSvgReferences(node));
       const copiedIds = new Set();
@@ -414,8 +467,8 @@
         copiedIds.add(id);
         if ((clone.id === id) || clone.querySelector(`#${CSS.escape(id)}`)) continue;
         const source = findElementByIdDeep(id);
-        if (!source) continue;
-        const definition = source.cloneNode(true);
+        if (!source || source.namespaceURI !== "http://www.w3.org/2000/svg") continue;
+        const definition = cloneSvgDefinition(source, captureBudget);
         sanitizeSvgDefinition(definition);
         definitions.push(definition);
         for (const node of [definition, ...definition.querySelectorAll("*")]) {
@@ -470,7 +523,8 @@
       const captureIdPrefix = String(settings.idPrefix || "").replace(/[^a-z0-9_-]/gi, "");
       const elements = normalizedSelections(selection);
       if (!elements.length) throw new Error("No selectable elements remain on the page.");
-      const clones = elements.map(createClone);
+      const captureBudget = { canvasPixels: 0, sourceCharacters: 0, svgDefinitionNodes: 0 };
+      const clones = elements.map((source) => createClone(source, captureBudget));
       const queue = elements.map((source, index) => ({
         source,
         clone: clones[index],
@@ -482,8 +536,11 @@
       let queueIndex = 0;
 
       while (queueIndex < queue.length) {
+        if (nodeCount >= maxCaptureNodes) throw new Error(`Capture exceeds the ${maxCaptureNodes.toLocaleString()} element safety limit`);
         const pair = queue[queueIndex++];
         const { source, clone: copied, computed, parentComputed } = pair;
+        for (const attribute of source.attributes) captureBudget.sourceCharacters += attribute.name.length + attribute.value.length;
+        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
         pairs.push(pair);
         rememberFonts(computed.fontFamily);
         copyState(source, copied);
@@ -494,6 +551,8 @@
 
         for (const child of source.childNodes) {
           if (child.nodeType === Node.TEXT_NODE) {
+            captureBudget.sourceCharacters += child.data.length;
+            if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
             copied.append(child.cloneNode());
             continue;
           }
@@ -501,7 +560,7 @@
           if (child.matches('link[rel~="stylesheet"],source[srcset]')) continue;
           const childComputed = getComputedStyle(child);
           if (options.removeHidden && (child.hidden || childComputed.display === "none")) continue;
-          const childClone = createClone(child);
+          const childClone = createClone(child, captureBudget);
           copied.append(childClone);
           queue.push({ source: child, clone: childClone, computed: childComputed, parentComputed: computed });
         }
@@ -552,21 +611,24 @@
 
       const rects = elements.map((element) => element.getBoundingClientRect());
       const capturesWholePage = elements.length === 1 && elements[0] === document.body;
-      const language = document.documentElement.lang || "en";
-      const safeBase = document.baseURI.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      const language = escapeHtmlAttribute(document.documentElement.lang || "en");
+      const safeBase = escapeHtmlAttribute(document.baseURI);
       const fontFaceCss = usedFontFaceCss();
-      const svgDefinitions = referencedSvgDefinitions(outputContainer);
+      const svgDefinitions = referencedSvgDefinitions(outputContainer, captureBudget);
       const rootComputed = getComputedStyle(document.documentElement);
       const rootBackground = capturesWholePage
         ? `background-color:${rootComputed.backgroundColor};background-image:${absolutizeCss(rootComputed.backgroundImage)};background-position:${rootComputed.backgroundPosition};background-repeat:${rootComputed.backgroundRepeat};background-size:${rootComputed.backgroundSize};`
         : "";
-      const safeRootBackground = rootBackground.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      const safeRootBackground = escapeHtmlAttribute(rootBackground);
       const bodyMarkup = capturesWholePage
         ? clones[0].outerHTML.replace(/<\/body>$/i, `${svgDefinitions}</body>`)
         : `<body>${clones.map((copied) => copied.outerHTML).join("\n")}${svgDefinitions}</body>`;
       const motionReset = options.captureAnimations ? "" : "animation-play-state:paused!important;transition:none!important";
       const capturedCss = safeStyleSheet(`${fontFaceCss}html,body{margin:0;min-height:100%;background:transparent}body{overflow:auto}*,*::before,*::after{${motionReset}}${pseudoCss}${hoverCss}${motionCss}`);
-      const html = `<!doctype html>\n<html lang="${language}"${safeRootBackground ? ` style="${safeRootBackground}"` : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${safeBase}"><title>Element snapshot</title><style>${capturedCss}</style></head>${bodyMarkup}</html>`;
+      const inertContentPolicy = "default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'; form-action 'none'";
+      const html = `<!doctype html>\n<html lang="${language}"${safeRootBackground ? ` style="${safeRootBackground}"` : ""}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${inertContentPolicy}"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${safeBase}"><title>Element snapshot</title><style>${capturedCss}</style></head>${bodyMarkup}</html>`;
+      const byteCount = new TextEncoder().encode(html).length;
+      if (byteCount > maxSnapshotBytes) throw new Error(`Snapshot exceeds the ${Math.round(maxSnapshotBytes / 1048576)} MB safety limit`);
       return {
         html,
         sourceUrl: location.href,
@@ -580,7 +642,7 @@
         fontFaceCount: (fontFaceCss.match(/@font-face/gi) || []).length,
         svgDefinitionCount: (svgDefinitions.match(/<(?:symbol|g|path)\b/gi) || []).length,
         animationCount: (motionCss.match(/@keyframes\b/gi) || []).length,
-        byteCount: new TextEncoder().encode(html).length,
+        byteCount,
         options,
         createdAt: new Date().toISOString()
       };
@@ -589,5 +651,5 @@
     return { buildSnapshot, captureHoverState, captureTransitionState };
   }
 
-  global.ElementSnapshotCapture = { createSnapshotBuilder, parseFontFamilies };
+  global.ElementSnapshotCapture = { createSnapshotBuilder, escapeHtmlAttribute, isUnsafeUrl, parseFontFamilies };
 })(typeof globalThis !== "undefined" ? globalThis : this);

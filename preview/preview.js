@@ -59,8 +59,8 @@ function downloadBlob(blob, name) {
 }
 
 async function initialize() {
-  const stored = await browser.storage.local.get(["elementSnapshot", previewBackgroundKey]);
-  snapshot = stored.elementSnapshot;
+  const stored = await browser.storage.local.get(previewBackgroundKey);
+  snapshot = await browser.runtime.sendMessage({ type: "element-snapshot-take" });
   const previewBackground = stored[previewBackgroundKey] === "#000000" ? "#000000" : "#ffffff";
   setPreviewBackground(previewBackground);
   if (!snapshot) {
@@ -110,25 +110,18 @@ $("#preview").addEventListener("load", () => {
 $("#bundle").addEventListener("click", async (event) => {
   if (!snapshot) return;
   const button = event.currentTarget;
-  const includeRemote = $("#includeRemote").checked;
   button.disabled = true;
   button.textContent = "Preparing…";
   try {
-    let remoteAllowed = includeRemote;
-    if (includeRemote) {
-      remoteAllowed = await browser.permissions.request({ origins: ["<all_urls>"] });
-      if (!remoteAllowed) notify("Remote access declined; exporting embedded assets only", "warning", 5000);
-    }
     const result = await window.ElementSnapshotExport.bundleSnapshot(snapshot.html, {
       extractEmbedded: $("#extractEmbedded").checked,
-      extractSvg: $("#extractSvg").checked,
-      includeRemote: remoteAllowed
+      extractSvg: $("#extractSvg").checked
     }, ({ phase, assetCount }) => {
       if (phase === "assets") button.textContent = `Packing ${assetCount}…`;
     });
     downloadBlob(result.blob, filename("zip"));
     const summary = `${result.assetCount} asset${result.assetCount === 1 ? "" : "s"} · ${formatBytes(result.totalAssetBytes)}`;
-    notify(result.warnings.length ? `ZIP saved (${summary}); ${result.warnings.length} asset(s) kept as original URLs` : `ZIP saved · ${summary}`, result.warnings.length ? "warning" : "normal", 6000);
+    notify(result.warnings.length ? `ZIP saved (${summary}); ${result.warnings.length} unsafe or remote reference(s) removed` : `ZIP saved · ${summary}`, result.warnings.length ? "warning" : "normal", 6000);
   } catch (error) {
     console.error("Bundle export failed", error);
     notify(`Export failed: ${error.message}`, "error", 7000);

@@ -30,7 +30,8 @@ a single standalone HTML file or a portable ZIP bundle.
 - ZIP export containing `index.html` and an `assets/` directory. It can extract
   embedded images, inline SVG icons, CSS background images, masks, media, and
   remote assets while rewriting their paths.
-- Asset deduplication and size limits to prevent unexpectedly large exports.
+- Asset-count, response-stream, decoded-data, and total-size limits to prevent
+  unexpectedly large exports.
 - Inherited typography and color declarations emitted once instead of repeated
   on every descendant, while links and form controls retain values that Firefox
   would otherwise replace with native defaults; zero-width borders are omitted safely.
@@ -71,30 +72,50 @@ The preview opens in a new tab. Copy the source, save the standalone HTML, or
 export a ZIP bundle. Press **Esc** during selection to restore the page without
 taking a snapshot.
 
-Remote assets are optional. Firefox asks for access only when **Include remote
-assets** is enabled and you click **Export ZIP**; declining still exports embedded
-assets and leaves remote URLs unchanged.
+ZIP export extracts embedded `data:` assets and inline SVG. Remote HTTP(S)
+references are removed rather than fetched, so the add-on never transmits page URLs
+or captured website content.
 
-All capture and export processing stays inside Firefox. The add-on declares that
-it collects and transmits no user data.
+Capture and export processing stays inside Firefox. The add-on is disabled in
+private windows and keeps each pending snapshot only in background-page memory
+until the preview consumes it. Saved snapshots include an inert-content policy that
+blocks scripts, frames, objects, forms, and non-embedded network resources. The
+add-on performs no background collection or transmission.
 
 ## Verify the exporter
 
 ```bash
-rtk npm test
+npm test
 ```
+
+## Development shortcuts
+
+If GNU Make is installed, the common development and release checks are available
+through one small command surface:
+
+```bash
+make fast       # syntax checks and unit tests
+make verify     # syntax, tests, Mozilla lint, and build
+make clean      # remove generated artifacts
+make release    # clean and run the complete release verification
+```
+
+Run `make` to print all available targets. The underlying npm commands continue to
+work without Make: use `npm run fast`, `npm run verify`, `npm run clean`, or
+`npm run release` on systems where GNU Make is unavailable.
 
 ## Build a Firefox release
 
 Node.js 18 or newer is sufficient; the project has no package dependencies.
 
 ```bash
-rtk npm run build
+npm run build
 ```
 
 The build reads the version from `manifest.json` and creates
-`dist/element-snapshot-<version>.xpi`. Only the manifest and runtime files from
-`background.js`, `content/`, `popup/`, `preview/`, and `shared/` are included.
+`dist/element-snapshot-<version>.xpi`. Only `LICENSE`, the manifest, and runtime
+files from `background.js`, `content/`, `popup/`, `preview/`, and `shared/` are
+included.
 
 The generated XPI is unsigned. It can be inspected as a ZIP archive and used in
 Firefox development workflows; normal Firefox release installations require the
@@ -105,10 +126,13 @@ XPI to be submitted to Mozilla Add-ons for signing.
 - Closed shadow roots cannot be inspected.
 - Cross-origin canvas pixels cannot be read when the source page has tainted the
   canvas; readable canvases are converted to PNG.
-- Remote assets that reject extension requests remain as their original URLs and
-  are reported after ZIP export.
+- Remote HTTP(S) assets are not fetched and are removed from ZIP exports.
 - Inline SVG extraction intentionally converts each top-level SVG to an `<img>`;
   leave that option disabled if the SVG needs DOM interaction.
 - Canvas, WebGL, video-driven, and script-generated animations that do not expose
   Web Animation keyframes remain static snapshots.
 - Firefox system pages and the Add-ons site do not allow extension injection.
+
+## License
+
+Element Snapshot is released under the [MIT License](LICENSE).

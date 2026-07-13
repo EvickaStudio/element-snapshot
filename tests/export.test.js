@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const { ZipArchive, cleanName, crc32, decodeDataUrl } = require("../preview/export.js");
 
 test("crc32 uses the ZIP-compatible checksum", () => {
@@ -13,6 +14,17 @@ test("data URLs decode base64 and percent-encoded content", () => {
 
   const plain = decodeDataUrl("data:text/plain,hello%20world");
   assert.equal(new TextDecoder().decode(plain.bytes), "hello world");
+});
+
+test("data URL limits are enforced before oversized decoding", () => {
+  assert.throws(() => decodeDataUrl("data:text/plain;base64,QUJDRA==", 3), /limit/);
+  assert.throws(() => decodeDataUrl("data:text/plain,%41%42%43%44", 3), /limit/);
+});
+
+test("bundled HTML is serialized with a local-only content policy", () => {
+  const source = fs.readFileSync(require.resolve("../preview/export.js"), "utf8");
+  assert.match(source, /default-src 'none'; img-src 'self' data: blob:/);
+  assert.match(source, /script,noscript,iframe,object,embed,link/);
 });
 
 test("file names are portable and bounded", () => {
@@ -32,4 +44,10 @@ test("ZIP archives contain valid local, central, and end records", async () => {
   assert.equal(data.getUint16(bytes.length - 12, true), 2);
   const centralOffset = data.getUint32(bytes.length - 6, true);
   assert.equal(data.getUint32(centralOffset, true), 0x02014b50);
+});
+
+test("ZIP archives reject entry counts that ZIP32 cannot represent", () => {
+  const archive = new ZipArchive();
+  archive.entries.length = 65535;
+  assert.throws(() => archive.add("overflow", ""), /entry limit/);
 });

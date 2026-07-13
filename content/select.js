@@ -163,9 +163,8 @@
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const snapshot = await buildSnapshot(selected, visualState.hoverState, { transitionState: visualState.transitionState });
       if (cancelled) return;
-      await browser.storage.local.set({ elementSnapshot: snapshot });
       cleanup();
-      await browser.runtime.sendMessage({ type: "element-snapshot-ready" });
+      await browser.runtime.sendMessage({ type: "element-snapshot-ready", snapshot });
     } catch (error) {
       if (cancelled) return;
       console.error("Element Snapshot failed", error);
