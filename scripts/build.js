@@ -7,6 +7,7 @@ const releaseEntries = [
   "LICENSE",
   "manifest.json",
   "background.js",
+  "icons",
   "content",
   "popup",
   "preview",
