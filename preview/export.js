@@ -14,19 +14,19 @@
     const table = new Uint32Array(256);
     for (let index = 0; index < 256; index += 1) {
       let value = index;
-      for (let bit = 0; bit < 8; bit += 1) value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1);
+      for (let bit = 0; bit < 8; bit += 1) value = (value % 2) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1);
       table[index] = value >>> 0;
     }
     return table;
   })();
 
-  function crc32(bytes) {
+  const crc32 = (bytes) => {
     let crc = 0xffffffff;
     for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
     return (crc ^ 0xffffffff) >>> 0;
-  }
+  };
 
-  function joinBytes(parts) {
+  const joinBytes = (parts) => {
     const length = parts.reduce((total, part) => total + part.length, 0);
     const output = new Uint8Array(length);
     let offset = 0;
@@ -35,12 +35,12 @@
       offset += part.length;
     }
     return output;
-  }
+  };
 
-  function view(length) {
+  const view = (length) => {
     const bytes = new Uint8Array(length);
     return { bytes, data: new DataView(bytes.buffer) };
-  }
+  };
 
   class ZipArchive {
     constructor(date = new Date()) {
@@ -102,7 +102,7 @@
     }
   }
 
-  function decodeDataUrl(url, maxBytes = Infinity) {
+  const decodeDataUrl = (url, maxBytes = Infinity) => {
     const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/i.exec(url);
     if (!match) throw new Error("Invalid data URL");
     const mime = (match[1] || "text/plain").toLowerCase();
@@ -119,26 +119,26 @@
     const bytes = encoder.encode(decodeURIComponent(match[3]));
     if (bytes.length > maxBytes) throw new Error("asset exceeds decoded data URL limit");
     return { mime, bytes };
-  }
+  };
 
-  function cleanName(value) {
+  const cleanName = (value) => {
     return (value || "asset")
       .replace(/[?#].*$/, "")
       .replace(/[^a-z0-9._-]+/gi, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 70) || "asset";
-  }
+  };
 
-  function assetName(sequence, source, mime) {
+  const assetName = (sequence, source, mime) => {
     let base = "asset";
     try { base = new URL(source).pathname.split("/").pop() || base; } catch (_) {}
     base = cleanName(base);
     const extension = mimeExtensions[mime.split(";")[0].toLowerCase()];
     if (extension && !new RegExp(`\\.${extension}$`, "i").test(base)) base = `${base.replace(/\.[a-z0-9]{1,8}$/i, "")}.${extension}`;
     return `assets/${String(sequence).padStart(3, "0")}-${base}`;
-  }
+  };
 
-  async function bundleSnapshot(html, requested = {}, progress = () => {}) {
+  const bundleSnapshot = async (html, requested = {}, progress = () => {}) => {
     const options = {
       extractEmbedded: true,
       extractSvg: true,
@@ -156,19 +156,19 @@
     let assetCount = 0;
     let totalAssetBytes = 0;
 
-    function contentRoots() {
+    const contentRoots = () => {
       const roots = [documentCopy];
       for (let index = 0; index < roots.length; index += 1) {
         for (const template of roots[index].querySelectorAll("template")) roots.push(template.content);
       }
       return roots;
-    }
+    };
 
-    function queryAll(selector) {
+    const queryAll = (selector) => {
       return contentRoots().flatMap((root) => [...root.querySelectorAll(selector)]);
-    }
+    };
 
-    function findById(id, preferredRoot) {
+    const findById = (id, preferredRoot) => {
       const escaped = CSS.escape(id);
       const preferred = preferredRoot?.querySelector?.(`#${escaped}`);
       if (preferred) return preferred;
@@ -177,9 +177,9 @@
         if (match) return match;
       }
       return null;
-    }
+    };
 
-    function store(bytes, mime, source) {
+    const store = (bytes, mime, source) => {
       if (assetCount >= options.maxAssetCount) throw new Error(`bundle exceeds ${options.maxAssetCount.toLocaleString()} asset limit`);
       if (bytes.length > options.maxAssetBytes) throw new Error(`asset exceeds ${Math.round(options.maxAssetBytes / 1048576)} MB limit`);
       if (totalAssetBytes + bytes.length > options.maxTotalBytes) throw new Error(`bundle exceeds ${Math.round(options.maxTotalBytes / 1048576)} MB asset limit`);
@@ -189,9 +189,9 @@
       archive.add(name, bytes);
       progress({ phase: "assets", assetCount, totalAssetBytes, current: source });
       return name;
-    }
+    };
 
-    async function localize(raw, label) {
+    const localize = async (raw, label) => {
       if (!raw || raw.startsWith("#")) return raw;
       if (raw.startsWith("data:") && !options.extractEmbedded) return raw;
       if (/^https?:/i.test(raw)) {
@@ -210,7 +210,7 @@
         warnings.push(`${label || raw}: ${error.message}`);
         return "";
       }
-    }
+    };
 
     for (const node of queryAll("script,noscript,iframe,object,embed,link")) node.remove();
     for (const node of queryAll("meta[http-equiv]")) {
@@ -238,7 +238,7 @@
       }
     }
 
-    async function rewriteCss(css) {
+    const rewriteCss = async (css) => {
       const matches = [...css.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)];
       let output = css;
       for (let index = matches.length - 1; index >= 0; index -= 1) {
@@ -247,7 +247,7 @@
         output = `${output.slice(0, match.index)}url("${replacement.replace(/"/g, "%22")}")${output.slice(match.index + match[0].length)}`;
       }
       return output;
-    }
+    };
 
     for (const node of queryAll("[style]")) node.setAttribute("style", await rewriteCss(node.getAttribute("style")));
     for (const style of queryAll("style")) style.textContent = await rewriteCss(style.textContent);
@@ -256,19 +256,19 @@
       const definitionSprites = queryAll("svg[data-element-snapshot-definitions]");
       const svgs = queryAll("svg:not([data-element-snapshot-definitions])").filter((svg) => !svg.parentElement?.closest("svg"));
 
-      function referencedIds(root) {
+      const referencedIds = (root) => {
         const ids = new Set();
         for (const node of [root, ...root.querySelectorAll("*")]) {
           for (const attribute of [...node.attributes]) {
-            const value = attribute.value;
+            const { value } = attribute;
             if ((attribute.name === "href" || attribute.name === "xlink:href") && value.startsWith("#") && value.length > 1) ids.add(value.slice(1));
             for (const match of value.matchAll(/url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/gi)) ids.add(match[1]);
           }
         }
         return ids;
-      }
+      };
 
-      function attachDefinitions(svg) {
+      const attachDefinitions = (svg) => {
         const pending = [...referencedIds(svg)];
         const copied = new Set();
         let defs = null;
@@ -287,7 +287,7 @@
           }
         }
         if (defs) svg.prepend(defs);
-      }
+      };
 
       for (let index = 0; index < svgs.length; index += 1) {
         const svg = svgs[index];
@@ -333,7 +333,7 @@
     archive.add("index.html", bundledHtml);
     progress({ phase: "complete", assetCount, totalAssetBytes });
     return { blob: archive.build(), html: bundledHtml, assetCount, totalAssetBytes, warnings };
-  }
+  };
 
   global.ElementSnapshotExport = { ZipArchive, bundleSnapshot, crc32, decodeDataUrl, cleanName };
   if (typeof module !== "undefined" && module.exports) module.exports = global.ElementSnapshotExport;

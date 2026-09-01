@@ -46,7 +46,7 @@ async function build() {
   fs.writeFileSync(outputPath, Buffer.from(await archive.build().arrayBuffer()));
 
   const relativeOutput = path.relative(projectRoot, outputPath);
-  const size = fs.statSync(outputPath).size;
+  const { size } = fs.statSync(outputPath);
   console.log(`Built ${relativeOutput} (${files.length} files, ${(size / 1024).toFixed(1)} KB)`);
 }
 

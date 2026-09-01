@@ -32,36 +32,36 @@
     ["stroke", "rgb(7, 8, 9)"], ["stroke-width", "3px"]
   ]);
 
-  function parseFontFamilies(value) {
+  const parseFontFamilies = (value) => {
     return (value.match(/"[^"]*"|'[^']*'|[^,]+/g) || [])
       .map((family) => family.trim().replace(/^(['"])(.*)\1$/, "$2").toLowerCase())
       .filter(Boolean);
-  }
+  };
 
-  function safeStyleSheet(value) {
+  const safeStyleSheet = (value) => {
     return value.replace(/</g, "\\3c ");
-  }
+  };
 
-  function escapeHtmlAttribute(value) {
+  const escapeHtmlAttribute = (value) => {
     return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
+  };
 
-  function isUnsafeUrl(value, attribute, source) {
+  const isUnsafeUrl = (value, attribute, source) => {
     const normalized = String(value || "").trim();
     if (/^(?:javascript|vbscript):/i.test(normalized)) return true;
     if (!/^data:/i.test(normalized)) return false;
     if (attribute === "action" || attribute === "formaction") return true;
     return (attribute === "href" || attribute === "xlink:href") && source?.localName?.toLowerCase() === "a";
-  }
+  };
 
-  function createSnapshotBuilder({ options, marker, baselineFrame, onProgress = () => {} }) {
+  const createSnapshotBuilder = ({ options, marker, baselineFrame, onProgress = () => {} }) => {
     const baselineDocument = baselineFrame.contentDocument;
     const baselineCache = new Map();
     const inheritanceCache = new Map();
     const usedFontFamilies = new Set();
     const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-    function absolutizeCss(value, baseUrl = document.baseURI) {
+    const absolutizeCss = (value, baseUrl = document.baseURI) => {
       return value.replace(/url\((['"]?)(.*?)\1\)/gi, (match, quote, url) => {
         if (!url || /^(data:|blob:|#)/i.test(url)) return match;
         try {
@@ -70,18 +70,18 @@
           return match;
         }
       });
-    }
+    };
 
-    function rememberFonts(value) {
+    const rememberFonts = (value) => {
       parseFontFamilies(value).forEach((family) => usedFontFamilies.add(family));
-    }
+    };
 
-    function usedFontFaceCss() {
+    const usedFontFaceCss = () => {
       const output = [];
       const seenSheets = new WeakSet();
       const seenRules = new Set();
 
-      function visitRules(rules, baseUrl) {
+      const visitRules = (rules, baseUrl) => {
         for (const rule of rules) {
           if (rule.type === CSSRule.FONT_FACE_RULE) {
             const family = parseFontFamilies(rule.style.getPropertyValue("font-family"))[0];
@@ -98,9 +98,9 @@
             visitRules(rule.cssRules, baseUrl);
           }
         }
-      }
+      };
 
-      function visitSheet(styleSheet) {
+      const visitSheet = (styleSheet) => {
         if (!styleSheet || seenSheets.has(styleSheet)) return;
         seenSheets.add(styleSheet);
         try {
@@ -108,18 +108,18 @@
         } catch (_) {
           // Firefox blocks cssRules for cross-origin sheets without CORS.
         }
-      }
+      };
 
       for (const styleSheet of document.styleSheets) visitSheet(styleSheet);
       return output.join("");
-    }
+    };
 
-    function absoluteUrl(value) {
+    const absoluteUrl = (value) => {
       if (!value || value.startsWith("#") || /^(data:|blob:|javascript:)/i.test(value)) return value;
       try { return new URL(value, document.baseURI).href; } catch (_) { return value; }
-    }
+    };
 
-    function copyState(source, clone) {
+    const copyState = (source, clone) => {
       if (source instanceof HTMLInputElement) {
         if (["checkbox", "radio"].includes(source.type)) clone.toggleAttribute("checked", source.checked);
         else clone.setAttribute("value", source.value);
@@ -130,32 +130,32 @@
       } else if (source instanceof HTMLDetailsElement) {
         clone.toggleAttribute("open", source.open);
       }
-    }
+    };
 
-    function styleMap(style) {
+    const styleMap = (style) => {
       const values = new Map();
       for (const property of style) {
         if (!property.startsWith("--")) values.set(property, style.getPropertyValue(property));
       }
       return values;
-    }
+    };
 
-    function elementVariant(source) {
+    const elementVariant = (source) => {
       const linkState = source.localName === "a" && source.hasAttribute("href") ? "link" : "plain";
       const inputType = source.localName === "input" ? source.getAttribute("type") || "text" : "";
       return { linkState, inputType, key: `${linkState}|${inputType}` };
-    }
+    };
 
-    function createCleanElement(source) {
+    const createCleanElement = (source) => {
       const namespace = source.namespaceURI || "http://www.w3.org/1999/xhtml";
       const clean = baselineDocument.createElementNS(namespace, source.localName);
       const { linkState, inputType } = elementVariant(source);
       if (linkState === "link") clean.setAttribute("href", "#");
       if (inputType) clean.setAttribute("type", inputType);
       return clean;
-    }
+    };
 
-    function baselineStyle(source, pseudo) {
+    const baselineStyle = (source, pseudo) => {
       const namespace = source.namespaceURI || "http://www.w3.org/1999/xhtml";
       const variant = elementVariant(source);
       const key = `${namespace}|${source.localName}|${variant.key}|${pseudo || "element"}`;
@@ -166,9 +166,9 @@
       clean.remove();
       baselineCache.set(key, values);
       return values;
-    }
+    };
 
-    function inheritedByDefault(source) {
+    const inheritedByDefault = (source) => {
       const namespace = source.namespaceURI || "http://www.w3.org/1999/xhtml";
       const key = `${namespace}|${source.localName}|${elementVariant(source).key}`;
       if (inheritanceCache.has(key)) return inheritanceCache.get(key);
@@ -187,19 +187,19 @@
       wrapper.remove();
       inheritanceCache.set(key, inherited);
       return inherited;
-    }
+    };
 
-    function isVisualProperty(property, source) {
+    const isVisualProperty = (property, source) => {
       if (visualProperties.has(property) || visualPropertyFamily.test(property)) return true;
       return source.namespaceURI !== "http://www.w3.org/1999/xhtml" && /^(fill|fill-opacity|fill-rule|stroke(?:-.*)?|paint-order|vector-effect|stop-color|stop-opacity)$/.test(property);
-    }
+    };
 
-    function borderSideIsInvisible(property, values) {
+    const borderSideIsInvisible = (property, values) => {
       const match = /^border-(top|right|bottom|left)-(?:color|style)$/.exec(property);
       return match ? values.get(`border-${match[1]}-width`) === "0px" : false;
-    }
+    };
 
-    function propertyIsIrrelevant(property, values) {
+    const propertyIsIrrelevant = (property, values) => {
       if (borderSideIsInvisible(property, values)) return true;
       if (property === "perspective-origin" && values.get("perspective") === "none") return true;
       if (property === "transform-origin" && values.get("transform") === "none" && values.get("translate") === "none" && values.get("rotate") === "none" && values.get("scale") === "none") return true;
@@ -207,9 +207,9 @@
       if (values.get("column-rule-style") === "none" && /^column-rule-(color|width)$/.test(property)) return true;
       if (values.get("text-decoration-line") === "none" && /^text-decoration-(color|style|thickness)$/.test(property)) return true;
       return false;
-    }
+    };
 
-    function minimalStyle(source, pseudo = null, computed = null, parentComputed = null) {
+    const minimalStyle = (source, pseudo = null, computed = null, parentComputed = null) => {
       const actual = styleMap(computed || getComputedStyle(source, pseudo));
       const baseline = baselineStyle(source, pseudo);
       let css = "";
@@ -221,9 +221,9 @@
         css += `${property}:${absolutizeCss(value)};`;
       }
       return css;
-    }
+    };
 
-    function transitionStyle(computed, captured) {
+    const transitionStyle = (computed, captured) => {
       if (!options.captureAnimations) return "";
       const value = (property) => captured?.get(property) ?? computed.getPropertyValue(property);
       const durations = value("transition-duration") || "0s";
@@ -231,20 +231,20 @@
       return ["transition-property", "transition-duration", "transition-delay", "transition-timing-function"]
         .map((property) => `${property}:${value(property)};`)
         .join("");
-    }
+    };
 
-    function cssPropertyName(property) {
+    const cssPropertyName = (property) => {
       return property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/^ms-/, "-ms-");
-    }
+    };
 
-    function cssTime(value) {
+    const cssTime = (value) => {
       return `${Number.isFinite(Number(value)) ? Number(value) : 0}ms`;
-    }
+    };
 
-    function serializeAnimations(source, copied, sequence, captureIdPrefix) {
+    const serializeAnimations = (source, copied, sequence, captureIdPrefix) => {
       if (!options.captureAnimations || typeof source.getAnimations !== "function") return "";
       const animations = source.getAnimations().filter((animation) => {
-        const effect = animation.effect;
+        const { effect } = animation;
         return typeof animation.transitionProperty !== "string"
           && effect && effect.target === source && !effect.pseudoElement && typeof effect.getKeyframes === "function";
       });
@@ -262,7 +262,7 @@
       let css = "";
 
       animations.forEach((animation, animationIndex) => {
-        const effect = animation.effect;
+        const { effect } = animation;
         const frames = effect.getKeyframes();
         if (frames.length < 2) return;
         const timing = effect.getTiming();
@@ -299,9 +299,9 @@
       }
       css += `[data-es-motion-id="${id}"]{animation-name:${names.join(",")};animation-duration:${durations.join(",")};animation-delay:${delays.join(",")};animation-timing-function:${easings.join(",")};animation-iteration-count:${iterations.join(",")};animation-direction:${directions.join(",")};animation-fill-mode:${fills.join(",")};animation-play-state:running}`;
       return css;
-    }
+    };
 
-    function stateDifference(source, previous, computed) {
+    const stateDifference = (source, previous, computed) => {
       const current = styleMap(computed);
       let css = "";
       for (const [property, value] of previous) {
@@ -311,9 +311,9 @@
         css += `${property}:${absolutizeCss(value)};`;
       }
       return css;
-    }
+    };
 
-    function cleanAttributes(source, clone) {
+    const cleanAttributes = (source, clone) => {
       for (const attribute of [...clone.attributes]) {
         const name = attribute.name.toLowerCase();
         if (name.startsWith("on") || name === "srcdoc" || name === "nonce" || name === marker) clone.removeAttribute(attribute.name);
@@ -332,16 +332,16 @@
         clone.removeAttribute("srcset");
         clone.removeAttribute("sizes");
       }
-    }
+    };
 
-    function pseudoRule(source, selector, pseudo) {
+    const pseudoRule = (source, selector, pseudo) => {
       const computed = getComputedStyle(source, pseudo);
       if (!computed.content || ["none", "normal"].includes(computed.content)) return "";
       rememberFonts(computed.fontFamily);
       return `${selector}${pseudo}{${minimalStyle(source, pseudo, computed, getComputedStyle(source))}}`;
-    }
+    };
 
-    function describe(element) {
+    const describe = (element) => {
       if (element.id) return `#${CSS.escape(element.id)}`;
       const parts = [];
       for (let node = element; node?.nodeType === 1 && parts.length < 5; node = node.parentElement) {
@@ -351,9 +351,9 @@
         parts.unshift(part);
       }
       return parts.join(" > ");
-    }
+    };
 
-    function createClone(source, captureBudget) {
+    const createClone = (source, captureBudget) => {
       if (source instanceof HTMLCanvasElement) {
         try {
           const pixels = source.width * source.height;
@@ -366,9 +366,9 @@
         } catch (_) {}
       }
       return source.cloneNode(false);
-    }
+    };
 
-    function removeUnusedIds(clone) {
+    const removeUnusedIds = (clone) => {
       const retainedIds = new Set();
       for (const node of [clone, ...clone.querySelectorAll("*")]) {
         for (const name of ["for", "aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "headers"]) {
@@ -383,9 +383,9 @@
       for (const node of [clone, ...clone.querySelectorAll("[id]")]) {
         if (node.id && !retainedIds.has(node.id)) node.removeAttribute("id");
       }
-    }
+    };
 
-    function findElementByIdDeep(id) {
+    const findElementByIdDeep = (id) => {
       const direct = document.getElementById(id);
       if (direct) return direct;
       const roots = [document.documentElement];
@@ -400,21 +400,21 @@
         }
       }
       return null;
-    }
+    };
 
-    function localSvgReferences(node) {
+    const localSvgReferences = (node) => {
       const ids = new Set();
       for (const attribute of [...node.attributes]) {
-        const value = attribute.value;
+        const { value } = attribute;
         if ((attribute.name === "href" || attribute.name === "xlink:href") && value.startsWith("#") && value.length > 1) {
           ids.add(value.slice(1));
         }
         for (const match of value.matchAll(/url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/gi)) ids.add(match[1]);
       }
       return ids;
-    }
+    };
 
-    function sanitizeSvgDefinition(definition) {
+    const sanitizeSvgDefinition = (definition) => {
       definition.querySelectorAll("script,noscript,iframe,object,embed").forEach((node) => node.remove());
       for (const node of [definition, ...definition.querySelectorAll("*")]) {
         for (const attribute of [...node.attributes]) {
@@ -424,16 +424,15 @@
           }
         }
       }
-    }
+    };
 
-    function cloneSvgDefinition(source, captureBudget) {
+    const cloneSvgDefinition = (source, captureBudget) => {
       const chargeElement = (element) => {
         captureBudget.svgDefinitionNodes += 1;
         if (captureBudget.svgDefinitionNodes > maxSvgDefinitionNodes) throw new Error("Referenced SVG definitions exceed the element safety limit");
         for (const attribute of element.attributes) captureBudget.sourceCharacters += attribute.name.length + attribute.value.length;
         if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
       };
-
       chargeElement(source);
       const definition = source.cloneNode(false);
       const queue = [{ source, clone: definition }];
@@ -455,7 +454,7 @@
       return definition;
     }
 
-    function referencedSvgDefinitions(clone, captureBudget) {
+    const referencedSvgDefinitions = (clone, captureBudget) => {
       const pending = [];
       for (const node of [clone, ...clone.querySelectorAll("*")]) pending.push(...localSvgReferences(node));
       const copiedIds = new Set();
@@ -492,11 +491,11 @@
       return sprite.outerHTML;
     }
 
-    function captureHoverState(element) {
+    const captureHoverState = (element) => {
       return new Map([element, ...element.querySelectorAll("*")].map((node) => [node, styleMap(getComputedStyle(node))]));
     }
 
-    function captureTransitionState(selection) {
+    const captureTransitionState = (selection) => {
       const state = new Map();
       for (const element of normalizedSelections(selection)) {
         for (const node of [element, ...element.querySelectorAll("*")]) {
@@ -512,14 +511,14 @@
       return state;
     }
 
-    function normalizedSelections(selection) {
+    const normalizedSelections = (selection) => {
       const candidates = [...new Set(Array.isArray(selection) ? selection : [selection])].filter((element) => element?.isConnected);
       return candidates
         .filter((element) => !candidates.some((other) => other !== element && other.contains(element)))
         .sort((left, right) => left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_PRECEDING ? 1 : -1);
     }
 
-    async function buildSnapshot(selection, hoverState = new Map(), settings = {}) {
+    const buildSnapshot = async (selection, hoverState = new Map(), settings = {}) => {
       const captureIdPrefix = String(settings.idPrefix || "").replace(/[^a-z0-9_-]/gi, "");
       const elements = normalizedSelections(selection);
       if (!elements.length) throw new Error("No selectable elements remain on the page.");
@@ -649,7 +648,7 @@
     }
 
     return { buildSnapshot, captureHoverState, captureTransitionState };
-  }
+  };
 
   global.ElementSnapshotCapture = { createSnapshotBuilder, escapeHtmlAttribute, isUnsafeUrl, parseFontFamilies };
 })(typeof globalThis !== "undefined" ? globalThis : this);

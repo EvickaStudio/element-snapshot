@@ -15,9 +15,9 @@
 
   const freezeStyle = document.createElement("style");
   freezeStyle.setAttribute(marker, "");
-  function updateFreezeStyle(disableTransitions = !options.captureAnimations) {
+  const updateFreezeStyle = (disableTransitions = !options.captureAnimations) => {
     freezeStyle.textContent = `*,*::before,*::after{animation-play-state:paused!important;${disableTransitions ? "transition:none!important;" : ""}caret-color:transparent!important;scroll-behavior:auto!important}`;
-  }
+  };
   updateFreezeStyle();
   root.append(freezeStyle);
   root.style.scrollBehavior = "auto";
@@ -25,7 +25,7 @@
   const pausedAnimations = new Set();
   const pausedMedia = new Set();
 
-  function pausePageMotion() {
+  const pausePageMotion = () => {
     document.getAnimations().filter((animation) => animation.playState === "running").forEach((animation) => {
       pausedAnimations.add(animation);
       animation.pause();
@@ -34,14 +34,14 @@
       pausedMedia.add(media);
       media.pause();
     });
-  }
+  };
 
-  function resumePageMotion() {
+  const resumePageMotion = () => {
     pausedAnimations.forEach((animation) => animation.play());
     pausedMedia.forEach((media) => media.play().catch(() => {}));
     pausedAnimations.clear();
     pausedMedia.clear();
-  }
+  };
 
   pausePageMotion();
 
@@ -84,11 +84,11 @@
 
   const elementAt = (event) => event.composedPath().find((node) => node instanceof Element && !node.hasAttribute(marker));
 
-  function mergeHoverState(state) {
+  const mergeHoverState = (state) => {
     for (const [node, values] of state) selectedHoverState.set(node, values);
-  }
+  };
 
-  function removeSelection(element) {
+  const removeSelection = (element) => {
     const index = selectedElements.indexOf(element);
     if (index !== -1) selectedElements.splice(index, 1);
     for (const node of selectedHoverState.keys()) {
@@ -96,9 +96,9 @@
     }
     selectionBoxes.get(element)?.remove();
     selectionBoxes.delete(element);
-  }
+  };
 
-  function addSelection(element, hoverState) {
+  const addSelection = (element, hoverState) => {
     if (selectedElements.some((selected) => selected.contains(element))) return;
     selectedElements.filter((selected) => element.contains(selected)).forEach(removeSelection);
     if (selectedElements.includes(element)) return;
@@ -114,9 +114,9 @@
     });
     root.append(box);
     selectionBoxes.set(element, box);
-  }
+  };
 
-  function highlight(element) {
+  const highlight = (element) => {
     if (!element || capturing) return;
     target = element;
     const rect = element.getBoundingClientRect();
@@ -129,14 +129,14 @@
     Object.assign(label.style, {
       display: "block", left: `${Math.max(4, rect.left)}px`, top: `${Math.max(4, rect.top - 30)}px`
     });
-  }
+  };
 
-  function stop(event) {
+  const stop = (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
-  }
+  };
 
-  async function prepareVisualState(selected, hoverState) {
+  const prepareVisualState = async (selected, hoverState) => {
     if (!options.captureAnimations) return { hoverState, transitionState: new Map() };
     const transitionState = captureTransitionState(selected);
     updateFreezeStyle(true);
@@ -144,10 +144,10 @@
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const stableHoverState = Array.isArray(selected) || !hoverState?.size ? hoverState : captureHoverState(selected);
     return { hoverState: stableHoverState, transitionState };
-  }
+  };
 
 
-  async function captureElement(selected, hoverState, message = "Capturing…") {
+  const captureElement = async (selected, hoverState, message = "Capturing…") => {
     if (capturing) return;
     if (!selected) return;
     capturing = true;
@@ -171,9 +171,9 @@
       cleanup();
       alert(`Element Snapshot failed: ${error.message}`);
     }
-  }
+  };
 
-  function onClick(event) {
+  const onClick = (event) => {
     stop(event);
     const selected = target || elementAt(event);
     if (!selected) return;
@@ -191,19 +191,19 @@
     } else {
       captureElement(selected, hoverState);
     }
-  }
+  };
 
-  function onPointerMove(event) { highlight(elementAt(event)); }
-  function onKeyDown(event) {
+  const onPointerMove = (event) => { highlight(elementAt(event)); };
+  const onKeyDown = (event) => {
     if (event.key === "Escape") { stop(event); cleanup(); }
     if (event.key === "Enter" && selectedElements.length && !capturing) {
       stop(event);
       captureElement([...selectedElements], selectedHoverState, `Capturing ${selectedElements.length} elements…`);
     }
-  }
-  function holdScroll() { if (window.scrollX !== fixedScroll[0] || window.scrollY !== fixedScroll[1]) window.scrollTo(...fixedScroll); }
+  };
+  const holdScroll = () => { if (window.scrollX !== fixedScroll[0] || window.scrollY !== fixedScroll[1]) window.scrollTo(...fixedScroll); };
 
-  function cleanup() {
+  const cleanup = () => {
     cancelled = true;
     for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup"]) document.removeEventListener(type, stop, captureEvents);
     document.removeEventListener("click", onClick, captureEvents);
@@ -218,7 +218,7 @@
     root.style.scrollBehavior = oldScrollBehavior;
     resumePageMotion();
     delete window.__elementSnapshotCleanup;
-  }
+  };
 
   for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup"]) document.addEventListener(type, stop, captureEvents);
   document.addEventListener("click", onClick, captureEvents);
