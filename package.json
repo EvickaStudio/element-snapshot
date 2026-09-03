@@ -1,6 +1,6 @@
 {
   "name": "element-snapshot-firefox",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "private": true,
   "description": "Build and test tooling for the Firefox Element Snapshot extension.",
   "license": "MIT",

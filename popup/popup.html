@@ -21,6 +21,15 @@
       <label class="option-gray"><input id="stripPageMetadata" type="checkbox"><span>Strip page metadata<small>Removes classes, tracking data, and unused IDs</small></span></label>
     </fieldset>
 
+    <div class="delay-row">
+      <span class="delay-title">Delay</span>
+      <div class="delay-group" role="radiogroup" aria-label="Selection delay">
+        <label class="delay-pill"><input type="radio" name="delay" value="0" checked><span>Off</span></label>
+        <label class="delay-pill"><input type="radio" name="delay" value="3"><span>3s</span></label>
+        <label class="delay-pill"><input type="radio" name="delay" value="5"><span>5s</span></label>
+      </div>
+    </div>
+
     <div class="capture-actions">
       <button id="select" type="button"><span>Select an element</span><kbd>Esc</kbd></button>
       <button id="page" type="button"><span>Capture whole page</span><span aria-hidden="true">↗</span></button>

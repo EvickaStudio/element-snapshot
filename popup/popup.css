@@ -154,6 +154,84 @@ label small {
 
 code { color: inherit; font: inherit; }
 
+.delay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  padding: 5px 8px 5px 10px;
+  border: 1px solid var(--purple);
+  border-radius: 10px;
+  background-image: linear-gradient(135deg, rgb(33, 33, 33) 0%, rgb(68, 52, 98) 100%);
+}
+
+.delay-title {
+  color: rgb(255, 255, 255);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.delay-group {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background-color: rgb(47, 47, 47);
+}
+
+.delay-pill {
+  display: inline-flex;
+  min-height: 0;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.delay-pill:hover {
+  filter: none;
+}
+
+.delay-pill input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.delay-pill input:checked::after {
+  display: none;
+}
+
+.delay-pill span {
+  display: block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: rgb(175, 175, 175);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  transition: color .12s ease, background-color .12s ease;
+}
+
+.delay-pill:hover span {
+  color: rgb(255, 255, 255);
+}
+
+.delay-pill input:checked + span {
+  background-color: rgb(33, 33, 33);
+  color: rgb(255, 255, 255);
+  font-weight: 500;
+  box-shadow: rgba(0, 0, 0, 0.25) 0px 1px 3px 0px, rgba(0, 0, 0, 0.2) 0px 1px 2px -1px;
+}
+
 button {
   display: flex;
   width: 100%;

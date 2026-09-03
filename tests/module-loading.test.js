@@ -43,3 +43,20 @@ test("background hands a pending snapshot to the preview exactly once", async ()
   assert.deepEqual(await listener({ type: "element-snapshot-take" }), snapshot);
   assert.equal(await listener({ type: "element-snapshot-take" }), null);
 });
+
+test("popup markup contains selection delay radiogroup options", () => {
+  const html = fs.readFileSync(require.resolve("../popup/popup.html"), "utf8");
+  assert.match(html, /name="delay"\s+value="0"/);
+  assert.match(html, /name="delay"\s+value="3"/);
+  assert.match(html, /name="delay"\s+value="5"/);
+  assert.match(html, /class="delay-row"/);
+});
+
+test("select script includes countdown HUD and non-blocking delayed activation", () => {
+  const source = fs.readFileSync(require.resolve("../content/select.js"), "utf8");
+  assert.match(source, /captureDelay/);
+  assert.match(source, /finishCountdown/);
+  assert.match(source, /cancelCountdown/);
+  assert.match(source, /Arm now/);
+  assert.match(source, /elementsFromPoint/);
+});

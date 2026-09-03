@@ -2,10 +2,11 @@
   if (window.__elementSnapshotCleanup) window.__elementSnapshotCleanup();
   if (!globalThis.ElementSnapshotCapture) throw new Error("Element Snapshot capture module was not loaded.");
 
-  const defaults = { removeHidden: true, capturePseudo: true, stripPageMetadata: false, captureAnimations: false };
+  const defaults = { removeHidden: true, capturePseudo: true, stripPageMetadata: false, captureAnimations: false, captureDelay: 0 };
   const stored = await browser.storage.local.get(["elementSnapshotOptions", "elementSnapshotCaptureMode"]);
   const options = { ...defaults, ...stored.elementSnapshotOptions };
   const captureMode = stored.elementSnapshotCaptureMode === "page" ? "page" : "element";
+  const captureDelay = Math.max(0, Number(options.captureDelay) || 0);
   await browser.storage.local.remove("elementSnapshotCaptureMode");
   const marker = "data-element-snapshot-ui";
   const root = document.documentElement;
@@ -18,9 +19,6 @@
   const updateFreezeStyle = (disableTransitions = !options.captureAnimations) => {
     freezeStyle.textContent = `*,*::before,*::after{animation-play-state:paused!important;${disableTransitions ? "transition:none!important;" : ""}caret-color:transparent!important;scroll-behavior:auto!important}`;
   };
-  updateFreezeStyle();
-  root.append(freezeStyle);
-  root.style.scrollBehavior = "auto";
 
   const pausedAnimations = new Set();
   const pausedMedia = new Set();
@@ -43,7 +41,7 @@
     pausedMedia.clear();
   };
 
-  pausePageMotion();
+
 
   const baselineFrame = document.createElement("iframe");
   baselineFrame.setAttribute(marker, "");
@@ -52,7 +50,7 @@
     position: "fixed", left: "-10000px", top: "0", width: "1280px", height: "720px",
     visibility: "hidden", pointerEvents: "none"
   });
-  root.append(baselineFrame);
+
 
   const overlay = document.createElement("div");
   overlay.setAttribute(marker, "");
@@ -67,7 +65,7 @@
     borderRadius: "6px", color: "white", background: "#6551e8",
     boxShadow: "0 4px 16px rgba(0,0,0,.25)", font: "12px/1.3 system-ui,sans-serif", display: "none"
   });
-  root.append(overlay, label);
+
 
   let target = null;
   let capturing = false;
@@ -75,12 +73,7 @@
   const selectedElements = [];
   const selectionBoxes = new Map();
   const selectedHoverState = new Map();
-  const { buildSnapshot, captureHoverState, captureTransitionState } = globalThis.ElementSnapshotCapture.createSnapshotBuilder({
-    options,
-    marker,
-    baselineFrame,
-    onProgress: (nodeCount) => { label.textContent = `Capturing… ${nodeCount.toLocaleString()} elements`; }
-  });
+  let builder = null;
 
   const elementAt = (event) => event.composedPath().find((node) => node instanceof Element && !node.hasAttribute(marker));
 
@@ -138,11 +131,11 @@
 
   const prepareVisualState = async (selected, hoverState) => {
     if (!options.captureAnimations) return { hoverState, transitionState: new Map() };
-    const transitionState = captureTransitionState(selected);
+    const transitionState = builder.captureTransitionState(selected);
     updateFreezeStyle(true);
     if (!freezeStyle.isConnected) root.append(freezeStyle);
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    const stableHoverState = Array.isArray(selected) || !hoverState?.size ? hoverState : captureHoverState(selected);
+    const stableHoverState = Array.isArray(selected) || !hoverState?.size ? hoverState : builder.captureHoverState(selected);
     return { hoverState: stableHoverState, transitionState };
   };
 
@@ -161,7 +154,7 @@
       label.textContent = message;
       Object.assign(label.style, { left: "16px", top: "16px", display: "block" });
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const snapshot = await buildSnapshot(selected, visualState.hoverState, { transitionState: visualState.transitionState });
+      const snapshot = await builder.buildSnapshot(selected, visualState.hoverState, { transitionState: visualState.transitionState });
       if (cancelled) return;
       cleanup();
       await browser.runtime.sendMessage({ type: "element-snapshot-ready", snapshot });
@@ -177,7 +170,7 @@
     stop(event);
     const selected = target || elementAt(event);
     if (!selected) return;
-    const hoverState = captureHoverState(selected);
+    const hoverState = builder.captureHoverState(selected);
     const toggles = event.ctrlKey || event.metaKey;
     if (event.shiftKey || toggles) {
       if (toggles && selectedElements.includes(selected)) removeSelection(selected);
@@ -220,11 +213,200 @@
     delete window.__elementSnapshotCleanup;
   };
 
-  for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup"]) document.addEventListener(type, stop, captureEvents);
-  document.addEventListener("click", onClick, captureEvents);
-  document.addEventListener("pointermove", onPointerMove, captureEvents);
-  document.addEventListener("keydown", onKeyDown, captureEvents);
-  window.addEventListener("scroll", holdScroll, captureEvents);
-  window.__elementSnapshotCleanup = cleanup;
-  if (captureMode === "page") captureElement(document.body, new Map(), "Capturing whole page…");
+  const armSelector = () => {
+    updateFreezeStyle();
+    root.append(freezeStyle);
+    root.style.scrollBehavior = "auto";
+    fixedScroll[0] = window.scrollX;
+    fixedScroll[1] = window.scrollY;
+
+    pausePageMotion();
+    root.append(baselineFrame);
+    root.append(overlay, label);
+
+    builder = globalThis.ElementSnapshotCapture.createSnapshotBuilder({
+      options,
+      marker,
+      baselineFrame,
+      onProgress: (nodeCount) => { label.textContent = `Capturing… ${nodeCount.toLocaleString()} elements`; }
+    });
+
+    for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup"]) document.addEventListener(type, stop, captureEvents);
+    document.addEventListener("click", onClick, captureEvents);
+    document.addEventListener("pointermove", onPointerMove, captureEvents);
+    document.addEventListener("keydown", onKeyDown, captureEvents);
+    window.addEventListener("scroll", holdScroll, captureEvents);
+    window.__elementSnapshotCleanup = cleanup;
+
+    if (lastPoint && typeof document.elementsFromPoint === "function") {
+      const elements = document.elementsFromPoint(lastPoint.x, lastPoint.y);
+      const initialElement = elements.find((node) => node instanceof Element && !node.hasAttribute(marker));
+      if (initialElement) highlight(initialElement);
+    }
+
+    if (captureMode === "page") captureElement(document.body, new Map(), "Capturing whole page…");
+  };
+
+  let lastPoint = null;
+
+  if (captureDelay > 0) {
+    let remaining = captureDelay;
+    let timerId = null;
+
+    const onPassivePointerMove = (event) => {
+      lastPoint = { x: event.clientX, y: event.clientY };
+    };
+
+    const cancelCountdown = () => {
+      clearInterval(timerId);
+      window.removeEventListener("pointermove", onPassivePointerMove, { passive: true, capture: true });
+      window.removeEventListener("keydown", onCountdownKeyDown, captureEvents);
+      hud.remove();
+      delete window.__elementSnapshotCleanup;
+    };
+
+    const onCountdownKeyDown = (event) => {
+      if (event.key === "Escape") {
+        stop(event);
+        cancelCountdown();
+      }
+    };
+
+    const finishCountdown = () => {
+      clearInterval(timerId);
+      window.removeEventListener("pointermove", onPassivePointerMove, { passive: true, capture: true });
+      window.removeEventListener("keydown", onCountdownKeyDown, captureEvents);
+      hud.remove();
+      armSelector();
+    };
+
+    window.__elementSnapshotCleanup = cancelCountdown;
+    window.addEventListener("pointermove", onPassivePointerMove, { passive: true, capture: true });
+    window.addEventListener("keydown", onCountdownKeyDown, captureEvents);
+
+    const hud = document.createElement("div");
+    hud.setAttribute(marker, "");
+    Object.assign(hud.style, {
+      position: "fixed",
+      top: "16px",
+      left: "50%",
+      transform: "translateX(-50%)",
+      zIndex: "2147483647",
+      display: "flex",
+      alignItems: "center",
+      gap: "12px",
+      padding: "6px 10px 6px 14px",
+      border: "1px solid #9882dc",
+      borderRadius: "10px",
+      backgroundImage: "linear-gradient(135deg, rgb(33, 33, 33) 0%, rgb(68, 52, 98) 100%)",
+      color: "rgb(255, 255, 255)",
+      boxShadow: "0 8px 28px rgba(0, 0, 0, 0.5)",
+      font: "12px/1.3 Inter, ui-sans-serif, system-ui, -apple-system, sans-serif",
+      userSelect: "none",
+      pointerEvents: "auto",
+      boxSizing: "border-box"
+    });
+    const text = document.createElement("span");
+    text.setAttribute(marker, "");
+    Object.assign(text.style, {
+      color: "rgba(240, 240, 240, 0.85)",
+      fontSize: "12px",
+      lineHeight: "1.3",
+      whiteSpace: "nowrap"
+    });
+
+    const isPage = captureMode === "page";
+    const actionPrefix = document.createTextNode(`${isPage ? "Capturing page in " : "Activating selector in "}`);
+    const countdownStrong = document.createElement("strong");
+    countdownStrong.setAttribute(marker, "");
+    Object.assign(countdownStrong.style, {
+      display: "inline-block",
+      padding: "1px 6px",
+      borderRadius: "5px",
+      backgroundColor: "rgb(47, 47, 47)",
+      color: "rgb(255, 255, 255)",
+      fontVariantNumeric: "tabular-nums",
+      minWidth: "22px",
+      textAlign: "center",
+      fontWeight: "650"
+    });
+    const actionSuffix = document.createTextNode(" — interact with page now");
+    text.append(actionPrefix, countdownStrong, actionSuffix);
+
+    const updateText = () => {
+      countdownStrong.textContent = `${remaining}s`;
+    };
+    updateText();
+
+    const actions = document.createElement("div");
+    actions.setAttribute(marker, "");
+    Object.assign(actions.style, {
+      display: "flex",
+      gap: "5px",
+      alignItems: "center"
+    });
+
+    const armButton = document.createElement("button");
+    armButton.setAttribute(marker, "");
+    armButton.type = "button";
+    armButton.textContent = isPage ? "Capture now" : "Arm now";
+    Object.assign(armButton.style, {
+      display: "inline-flex",
+      alignItems: "center",
+      border: "0",
+      borderRadius: "6px",
+      padding: "4px 10px",
+      backgroundColor: "#9882dc",
+      color: "#080808",
+      font: "inherit",
+      fontSize: "11px",
+      fontWeight: "700",
+      cursor: "pointer",
+      lineHeight: "1.3"
+    });
+    armButton.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      finishCountdown();
+    });
+
+    const cancelButton = document.createElement("button");
+    cancelButton.setAttribute(marker, "");
+    cancelButton.type = "button";
+    cancelButton.textContent = "Cancel";
+    Object.assign(cancelButton.style, {
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      border: "0",
+      borderRadius: "6px",
+      padding: "4px 10px",
+      backgroundColor: "rgb(47, 47, 47)",
+      color: "rgb(175, 175, 175)",
+      font: "inherit",
+      fontSize: "11px",
+      fontWeight: "500",
+      cursor: "pointer",
+      lineHeight: "1.3"
+    });
+    cancelButton.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      cancelCountdown();
+    });
+    actions.append(armButton, cancelButton);
+    hud.append(text, actions);
+    root.append(hud);
+
+    timerId = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        finishCountdown();
+      } else {
+        updateText();
+      }
+    }, 1000);
+  } else {
+    armSelector();
+  }
 })();
