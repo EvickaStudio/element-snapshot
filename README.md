@@ -5,6 +5,21 @@ and creates a clean HTML recreation. It inlines only visual styles that differ
 from Firefox defaults, removes executable and page-only noise, and exports either
 a single standalone HTML file or a portable ZIP bundle.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="24%" valign="top">
+      <strong>Capture popup</strong><br>
+      <img src="assets/popup.png" alt="Element Snapshot capture popup" width="335">
+    </td>
+    <td width="76%" valign="top">
+      <strong>Snapshot preview and export</strong><br>
+      <img src="assets/preview.png" alt="Element Snapshot preview and export interface">
+    </td>
+  </tr>
+</table>
+
 ## Features
 
 - AMOLED dashboard interface with high-contrast rounded utility cards and a
@@ -115,7 +130,7 @@ npm run build
 The build reads the version from `manifest.json` and creates
 `dist/element-snapshot-<version>.xpi`. Only `LICENSE`, the manifest, and runtime
 files from `background.js`, `content/`, `popup/`, `preview/`, and `shared/` are
-included.
+included. Repository-only promotional screenshots in `assets/` are excluded.
 
 The generated XPI is unsigned. It can be inspected as a ZIP archive and used in
 Firefox development workflows; normal Firefox release installations require the
