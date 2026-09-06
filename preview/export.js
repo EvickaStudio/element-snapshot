@@ -103,11 +103,13 @@
   }
 
   const decodeDataUrl = (url, maxBytes = Infinity) => {
-    const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/i.exec(url);
+    const match = /^data:([^,]*),([\s\S]*)$/i.exec(url);
     if (!match) throw new Error("Invalid data URL");
-    const mime = (match[1] || "text/plain").toLowerCase();
-    if (match[2]) {
-      const encoded = match[3].replace(/\s/g, "");
+    const parameters = match[1].split(";");
+    const mime = (parameters[0] || "text/plain").toLowerCase();
+    if (parameters.slice(1).some((value) => value.toLowerCase() === "base64")) {
+      if (match[2].length > Math.ceil(maxBytes / 3) * 4 + 1024) throw new Error("asset exceeds encoded data URL limit");
+      const encoded = match[2].replace(/\s/g, "");
       if (encoded.length > Math.ceil(maxBytes / 3) * 4 + 4) throw new Error("asset exceeds encoded data URL limit");
       const binary = atob(encoded);
       if (binary.length > maxBytes) throw new Error("asset exceeds decoded data URL limit");
@@ -115,10 +117,19 @@
       for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
       return { mime, bytes };
     }
-    if (match[3].length > maxBytes * 3) throw new Error("asset exceeds encoded data URL limit");
-    const bytes = encoder.encode(decodeURIComponent(match[3]));
-    if (bytes.length > maxBytes) throw new Error("asset exceeds decoded data URL limit");
-    return { mime, bytes };
+    if (match[2].length > maxBytes * 3) throw new Error("asset exceeds encoded data URL limit");
+    const encoded = encoder.encode(match[2]);
+    let length = 0;
+    for (let index = 0; index < encoded.length; index += 1) {
+      if (length >= maxBytes) throw new Error("asset exceeds decoded data URL limit");
+      if (encoded[index] === 37) {
+        const hex = String.fromCharCode(encoded[index + 1], encoded[index + 2]);
+        if (!/^[a-f0-9]{2}$/i.test(hex)) throw new Error("Invalid data URL escape");
+        encoded[length++] = parseInt(hex, 16);
+        index += 2;
+      } else encoded[length++] = encoded[index];
+    }
+    return { mime, bytes: encoded.slice(0, length) };
   };
 
   const cleanName = (value) => {
@@ -156,23 +167,20 @@
     let assetCount = 0;
     let totalAssetBytes = 0;
 
-    const contentRoots = () => {
-      const roots = [documentCopy];
-      for (let index = 0; index < roots.length; index += 1) {
-        for (const template of roots[index].querySelectorAll("template")) roots.push(template.content);
-      }
-      return roots;
-    };
+    const roots = [documentCopy];
+    for (let index = 0; index < roots.length; index += 1) {
+      for (const template of roots[index].querySelectorAll("template")) roots.push(template.content);
+    }
 
     const queryAll = (selector) => {
-      return contentRoots().flatMap((root) => [...root.querySelectorAll(selector)]);
+      return roots.flatMap((root) => [...root.querySelectorAll(selector)]);
     };
 
     const findById = (id, preferredRoot) => {
       const escaped = CSS.escape(id);
       const preferred = preferredRoot?.querySelector?.(`#${escaped}`);
       if (preferred) return preferred;
-      for (const root of contentRoots()) {
+      for (const root of roots) {
         const match = root.querySelector?.(`#${escaped}`);
         if (match) return match;
       }
@@ -193,21 +201,24 @@
 
     const localize = async (raw, label) => {
       if (!raw || raw.startsWith("#")) return raw;
-      if (raw.startsWith("data:") && !options.extractEmbedded) return raw;
+      if (/^data:/i.test(raw) && !options.extractEmbedded) return raw;
+      if (localized.has(raw)) return localized.get(raw);
       if (/^https?:/i.test(raw)) {
-        warnings.push(`${label || raw}: remote asset references are not included`);
+        warnings.push(`${(label || raw).slice(0, 160)}: remote asset references are not included`);
+        localized.set(raw, "");
         return "";
       }
       if (!/^data:/i.test(raw)) return /^blob:/i.test(raw) ? "" : raw;
-      if (localized.has(raw)) return localized.get(raw);
 
       try {
+        if (assetCount >= options.maxAssetCount) throw new Error(`bundle exceeds ${options.maxAssetCount.toLocaleString()} asset limit`);
         const { bytes, mime } = decodeDataUrl(raw, Math.min(options.maxAssetBytes, options.maxTotalBytes - totalAssetBytes));
         const local = store(bytes, mime, label || raw);
         localized.set(raw, local);
         return local;
       } catch (error) {
-        warnings.push(`${label || raw}: ${error.message}`);
+        warnings.push(`${(label || raw).slice(0, 160)}: ${error.message}`);
+        localized.set(raw, "");
         return "";
       }
     };
@@ -239,21 +250,21 @@
     }
 
     const rewriteCss = async (css) => {
-      const matches = [...css.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)];
-      let output = css;
-      for (let index = matches.length - 1; index >= 0; index -= 1) {
-        const match = matches[index];
+      const output = [];
+      let offset = 0;
+      for (const match of css.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)) {
         const replacement = await localize(match[2], match[2]);
-        output = `${output.slice(0, match.index)}url("${replacement.replace(/"/g, "%22")}")${output.slice(match.index + match[0].length)}`;
+        output.push(css.slice(offset, match.index), `url("${replacement.replace(/"/g, "%22")}")`);
+        offset = match.index + match[0].length;
       }
-      return output;
+      output.push(css.slice(offset));
+      return output.join("");
     };
 
     for (const node of queryAll("[style]")) node.setAttribute("style", await rewriteCss(node.getAttribute("style")));
     for (const style of queryAll("style")) style.textContent = await rewriteCss(style.textContent);
 
     if (options.extractSvg) {
-      const definitionSprites = queryAll("svg[data-element-snapshot-definitions]");
       const svgs = queryAll("svg:not([data-element-snapshot-definitions])").filter((svg) => !svg.parentElement?.closest("svg"));
 
       const referencedIds = (root) => {
@@ -272,8 +283,8 @@
         const pending = [...referencedIds(svg)];
         const copied = new Set();
         let defs = null;
-        while (pending.length) {
-          const id = pending.shift();
+        for (let index = 0; index < pending.length; index += 1) {
+          const id = pending[index];
           if (copied.has(id)) continue;
           copied.add(id);
           if (svg.querySelector(`#${CSS.escape(id)}`)) continue;
@@ -313,7 +324,6 @@
           warnings.push(`inline SVG ${index + 1}: ${error.message}`);
         }
       }
-      definitionSprites.forEach((sprite) => sprite.remove());
     }
 
     documentCopy.querySelector("base")?.remove();

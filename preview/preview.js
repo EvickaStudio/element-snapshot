@@ -70,6 +70,7 @@ async function initialize() {
   }
   const frame = $("#preview");
   frame.setAttribute("sandbox", "allow-same-origin");
+  if (Number.isFinite(snapshot.width) && snapshot.width > 0) frame.style.minWidth = `${Math.ceil(snapshot.width)}px`;
   frame.srcdoc = snapshot.html;
   $("#code").value = snapshot.html;
   $("#meta").textContent = `${snapshot.selector} · ${snapshot.sourceUrl}`;

@@ -13,6 +13,7 @@
   const oldScrollBehavior = root.style.scrollBehavior;
   const fixedScroll = [window.scrollX, window.scrollY];
   const captureEvents = { capture: true };
+  const containsElement = globalThis.ElementSnapshotCapture.containsElement;
 
   const freezeStyle = document.createElement("style");
   freezeStyle.setAttribute(marker, "");
@@ -69,7 +70,11 @@
 
   let target = null;
   let capturing = false;
+  let preparing = false;
   let cancelled = false;
+  let highlightFrame = null;
+  let pendingTarget = null;
+  const captureController = new AbortController();
   const selectedElements = [];
   const selectionBoxes = new Map();
   const selectedHoverState = new Map();
@@ -85,15 +90,15 @@
     const index = selectedElements.indexOf(element);
     if (index !== -1) selectedElements.splice(index, 1);
     for (const node of selectedHoverState.keys()) {
-      if (node === element || element.contains(node)) selectedHoverState.delete(node);
+      if (containsElement(element, node)) selectedHoverState.delete(node);
     }
     selectionBoxes.get(element)?.remove();
     selectionBoxes.delete(element);
   };
 
   const addSelection = (element, hoverState) => {
-    if (selectedElements.some((selected) => selected.contains(element))) return;
-    selectedElements.filter((selected) => element.contains(selected)).forEach(removeSelection);
+    if (selectedElements.some((selected) => containsElement(selected, element))) return;
+    selectedElements.filter((selected) => containsElement(element, selected)).forEach(removeSelection);
     if (selectedElements.includes(element)) return;
     selectedElements.push(element);
     mergeHoverState(hoverState);
@@ -110,7 +115,7 @@
   };
 
   const highlight = (element) => {
-    if (!element || capturing) return;
+    if (!element || capturing || preparing || element === target) return;
     target = element;
     const rect = element.getBoundingClientRect();
     Object.assign(overlay.style, {
@@ -131,11 +136,12 @@
 
   const prepareVisualState = async (selected, hoverState) => {
     if (!options.captureAnimations) return { hoverState, transitionState: new Map() };
-    const transitionState = builder.captureTransitionState(selected);
+    const transitionState = await builder.captureTransitionState(selected);
     updateFreezeStyle(true);
     if (!freezeStyle.isConnected) root.append(freezeStyle);
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    const stableHoverState = Array.isArray(selected) || !hoverState?.size ? hoverState : builder.captureHoverState(selected);
+    const stableHoverState = Array.isArray(selected) || !hoverState?.size ? hoverState : await builder.captureHoverState(selected);
+    if (stableHoverState !== hoverState) hoverState.clear();
     return { hoverState: stableHoverState, transitionState };
   };
 
@@ -166,30 +172,47 @@
     }
   };
 
-  const onClick = (event) => {
+  const onClick = async (event) => {
     stop(event);
-    const selected = target || elementAt(event);
+    if (capturing || preparing) return;
+    const selected = elementAt(event) || target;
     if (!selected) return;
-    const hoverState = builder.captureHoverState(selected);
     const toggles = event.ctrlKey || event.metaKey;
-    if (event.shiftKey || toggles) {
-      if (toggles && selectedElements.includes(selected)) removeSelection(selected);
-      else addSelection(selected, hoverState);
+    if (toggles && selectedElements.includes(selected)) {
+      removeSelection(selected);
       label.textContent = `${selectedElements.length} selected · Enter to capture`;
       return;
     }
-    if (selectedElements.length) {
-      addSelection(selected, hoverState);
-      captureElement([...selectedElements], selectedHoverState, `Capturing ${selectedElements.length} elements…`);
-    } else {
-      captureElement(selected, hoverState);
+    preparing = true;
+    try {
+      const hoverState = await builder.captureHoverState(selected);
+      if (cancelled) return;
+      if (event.shiftKey || toggles) {
+        addSelection(selected, hoverState);
+        label.textContent = `${selectedElements.length} selected · Enter to capture`;
+      } else if (selectedElements.length) {
+        addSelection(selected, hoverState);
+        await captureElement([...selectedElements], selectedHoverState, `Capturing ${selectedElements.length} elements…`);
+      } else {
+        await captureElement(selected, hoverState);
+      }
+    } catch (error) {
+      if (cancelled) return;
+      cleanup();
+      alert(`Element Snapshot failed: ${error.message}`);
+    } finally {
+      preparing = false;
     }
   };
 
-  const onPointerMove = (event) => { highlight(elementAt(event)); };
+  const onPointerMove = (event) => {
+    pendingTarget = elementAt(event);
+    if (highlightFrame !== null) return;
+    highlightFrame = requestAnimationFrame(() => { highlightFrame = null; highlight(pendingTarget); });
+  };
   const onKeyDown = (event) => {
     if (event.key === "Escape") { stop(event); cleanup(); }
-    if (event.key === "Enter" && selectedElements.length && !capturing) {
+    if (event.key === "Enter" && selectedElements.length && !capturing && !preparing) {
       stop(event);
       captureElement([...selectedElements], selectedHoverState, `Capturing ${selectedElements.length} elements…`);
     }
@@ -198,6 +221,8 @@
 
   const cleanup = () => {
     cancelled = true;
+    captureController.abort();
+    cancelAnimationFrame(highlightFrame);
     for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup"]) document.removeEventListener(type, stop, captureEvents);
     document.removeEventListener("click", onClick, captureEvents);
     document.removeEventListener("pointermove", onPointerMove, captureEvents);
@@ -208,6 +233,10 @@
     overlay.remove();
     label.remove();
     selectionBoxes.forEach((box) => box.remove());
+    selectionBoxes.clear();
+    selectedElements.length = 0;
+    selectedHoverState.clear();
+    target = pendingTarget = builder = null;
     root.style.scrollBehavior = oldScrollBehavior;
     resumePageMotion();
     delete window.__elementSnapshotCleanup;
@@ -228,6 +257,7 @@
       options,
       marker,
       baselineFrame,
+      signal: captureController.signal,
       onProgress: (nodeCount) => { label.textContent = `Capturing… ${nodeCount.toLocaleString()} elements`; }
     });
 

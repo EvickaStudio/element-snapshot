@@ -14,6 +14,13 @@ test("data URLs decode base64 and percent-encoded content", () => {
 
   const plain = decodeDataUrl("data:text/plain,hello%20world");
   assert.equal(new TextDecoder().decode(plain.bytes), "hello world");
+
+  const charset = decodeDataUrl("data:image/svg+xml;charset=utf-8,%3Csvg%3E%C3%A9%3C/svg%3E");
+  assert.equal(charset.mime, "image/svg+xml");
+  assert.equal(new TextDecoder().decode(charset.bytes), "<svg>é</svg>");
+  assert.deepEqual(decodeDataUrl("data:application/octet-stream,%FF%00%80").bytes, new Uint8Array([255, 0, 128]));
+  assert.equal(new TextDecoder().decode(decodeDataUrl("DATA:text/plain;charset=utf-8;BASE64,SGk=").bytes), "Hi");
+  assert.throws(() => decodeDataUrl("data:text/plain,%GG"), /Invalid/);
 });
 
 test("data URL limits are enforced before oversized decoding", () => {

@@ -31,7 +31,9 @@
           <button id="refresh" class="icon" type="button" title="Refresh preview" aria-label="Refresh preview">↻</button>
         </div>
       </div>
-      <iframe id="preview" sandbox="allow-same-origin" title="Extracted element preview"></iframe>
+      <div class="preview-viewport" tabindex="0" role="region" aria-label="Scrollable capture preview">
+        <iframe id="preview" sandbox="allow-same-origin" title="Extracted element preview"></iframe>
+      </div>
     </section>
 
     <aside>

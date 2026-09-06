@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Capture regression and performance checks</title>
+<style>
+  body { font: 16px/1.4 system-ui; margin: 24px; }
+  #subject { width: 460px; padding: 12px; color: rgb(180, 20, 30); background: #eee; }
+  #reset { color: rgb(0, 0, 0); }
+  #badge::before { content: attr(data-label); color: rgb(0, 0, 0); }
+  #subject.simulated-hover .hover-child { color: rgb(10, 90, 140); }
+  #subject.simulated-hover #badge::before { background: rgb(200, 220, 240); }
+  #subject svg { width: 32px; height: 32px; }
+  #shape { fill: url(#paint); }
+  #subject img { width: 48px; height: 48px; }
+  #vertical { writing-mode: vertical-rl; font-variation-settings: "wght" 540; }
+  #shiny { background: linear-gradient(90deg, #555, #fff, #555); background-clip: text; -webkit-text-fill-color: transparent; }
+  #subject h2, #subject p { margin: 0; }
+  #subject h2 { font-size: 30px; line-height: 36px; }
+  #subject p { font-size: 18px; line-height: 28px; }
+  .sprite-stroke { stroke: rgb(160, 20, 180); stroke-width: 2px; }
+  iframe { width: 540px; height: 420px; border: 1px solid #aaa; }
+</style>
+<svg style="display:none"><defs><clipPath id="outside-clip"><rect width="20" height="20"/></clipPath><symbol id="styled-symbol" viewBox="0 0 32 32"><path class="sprite-stroke" d="M2 2L30 30"/></symbol></defs></svg>
+<div id="subject" class="simulated-hover">
+  <div><h2>Use in Figma</h2><p>Copy and paste to Figma from any element page</p></div>
+  <span id="reset">Default color inside a colored parent</span>
+  <textarea>original text</textarea>
+  <select><option selected>First</option><option>Second</option></select>
+  <span id="badge" data-label="Badge "></span>
+  <span class="hover-child">Parent hover changes this text</span>
+  <svg viewBox="0 0 32 32"><defs><linearGradient id="paint"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs><rect id="shape" width="32" height="32" style="clip-path:url(#outside-clip)"/></svg>
+  <svg viewBox="0 0 32 32"><use href="#styled-symbol"/></svg>
+  <div role="img" aria-label="Clipped swatch" style="width:30px;height:30px;background:teal;clip-path:url(#outside-clip)"></div>
+  <span id="vertical">Vertical</span>
+  <span id="shiny">Gradient text</span>
+  <snapshot-card><b slot="label">Assigned label</b><i>Unassigned content</i></snapshot-card>
+  <snapshot-probe>Custom element</snapshot-probe>
+  <img src="../icons/icon-48.png" alt="Loaded local image">
+</div>
+<pre id="result">Testing…</pre>
+<iframe id="baseline" data-element-snapshot-ui aria-hidden="true" style="position:fixed;left:-10000px;visibility:hidden"></iframe>
+<iframe id="snapshot" title="Captured reference"></iframe>
+<script src="../content/capture.js"></script>
+<script src="../preview/export.js"></script>
+<script>
+  const subject = document.querySelector("#subject");
+  const baselineFrame = document.querySelector("#baseline");
+  const options = { removeHidden: true, capturePseudo: true, stripPageMetadata: true, captureAnimations: false };
+  const createBuilder = (extra = {}) => ElementSnapshotCapture.createSnapshotBuilder({ options, marker: "data-element-snapshot-ui", baselineFrame, ...extra });
+  subject.querySelector("textarea").value = "Edited live text";
+  subject.querySelector("select").selectedIndex = 1;
+  let constructorCalls = 0;
+  customElements.define("snapshot-probe", class extends HTMLElement { constructor() { super(); constructorCalls += 1; } });
+  const shadow = subject.querySelector("snapshot-card").attachShadow({ mode: "open" });
+  shadow.innerHTML = '<style>:host{display:block}section{padding:6px;color:rgb(20,100,40)}slot{font-style:italic}</style><section>Shadow heading <slot name="label"></slot></section>';
+
+  window.checksDone = (async () => {
+    await subject.querySelector("img").decode();
+    const builder = createBuilder();
+    const hovered = await builder.captureHoverState(subject);
+    subject.classList.remove("simulated-hover");
+    const snapshot = await builder.buildSnapshot(subject, hovered);
+    const frame = document.querySelector("#snapshot");
+    const loaded = new Promise((resolve) => frame.onload = resolve);
+    frame.srcdoc = snapshot.html;
+    await loaded;
+    const doc = frame.contentDocument;
+    const style = (node, pseudo) => frame.contentWindow.getComputedStyle(node, pseudo);
+    const nodes = [...doc.querySelectorAll("*")];
+    const containing = (text) => nodes.find((node) => node.textContent === text);
+    const rect = doc.querySelector("rect[width='32']");
+    const bundled = await ElementSnapshotExport.bundleSnapshot(snapshot.html);
+    const bundleDoc = new DOMParser().parseFromString(bundled.html, "text/html");
+    const checks = {
+      "standards-mode style baseline": baselineFrame.contentDocument.compatMode === "CSS1Compat",
+      "reset heading and paragraph margins": [doc.querySelector("h2"), doc.querySelector("p")].every((node) => style(node).marginTop === "0px" && style(node).marginBottom === "0px"),
+      "heading and subtitle stay adjacent": Math.abs(doc.querySelector("p").getBoundingClientRect().top - doc.querySelector("h2").getBoundingClientRect().bottom) < 0.1,
+      "live textarea without stale text": doc.querySelector("textarea").value === "Edited live text",
+      "live select value": doc.querySelector("select").selectedIndex === 1,
+      "inherited default override": style(containing("Default color inside a colored parent")).color === "rgb(0, 0, 0)",
+      "pseudo content survives metadata cleanup": style(doc.querySelector("[data-es-id]"), "::before").content.includes("Badge "),
+      "local gradient ID survives cleanup": !!doc.getElementById("paint"),
+      "SVG definitions stay local": rect.style.clipPath.includes("#outside-clip") && !!doc.getElementById("outside-clip"),
+      "SVG paint survives cleanup": rect.style.fill.includes("#paint"),
+      "referenced SVG retains stylesheet styling": doc.querySelector("symbol path")?.style.stroke === "rgb(160, 20, 180)",
+      "open shadow DOM": doc.querySelector("snapshot-card")?.textContent.includes("Shadow heading"),
+      "assigned slot exactly once": (doc.body.textContent.match(/Assigned label/g) || []).length === 1 && !doc.body.textContent.includes("Unassigned content"),
+      "vertical typography": style(containing("Vertical")).writingMode === "vertical-rl",
+      "gradient text fill": style(containing("Gradient text")).getPropertyValue("-webkit-text-fill-color") === "rgba(0, 0, 0, 0)",
+      "cloning does not execute custom constructors": constructorCalls === 1,
+      "loaded image embedded": doc.querySelector("img").getAttribute("src").startsWith("data:image/"),
+      "bundle keeps HTML clip definitions": !!bundleDoc.getElementById("outside-clip") && bundleDoc.querySelector('[aria-label="Clipped swatch"]').style.clipPath.includes("#outside-clip"),
+      "passive snapshot": !doc.querySelector("script,iframe,object,embed") && snapshot.html.includes("form-action 'none'"),
+      ...await runFontCacheChecks()
+    };
+    window.captureResult = { checks, snapshot, bundled: { assetCount: bundled.assetCount, warnings: bundled.warnings } };
+    document.querySelector("#result").textContent = Object.entries(checks).map(([name, passed]) => `${passed ? "PASS" : "FAIL"}: ${name}`).join("\n");
+    return checks;
+  })().catch((error) => { document.querySelector("#result").textContent = error.stack; throw error; });
+
+  async function runFontCacheChecks() {
+    const sheet = document.createElement("style");
+    const paths = ["cached", "cached", "large-header", "large-stream", "missing", "https://example.com/foreign.woff2"];
+    sheet.textContent = paths.map((path, index) => `@font-face{font-family:SnapshotCache;src:url("${path.includes(":") ? path : `${location.origin}/${path}.woff2`}");font-weight:${100 + index * 100};unicode-range:U+10FFFF}`).join("");
+    const probe = document.createElement("span");
+    probe.style.fontFamily = "SnapshotCache";
+    probe.textContent = "Cache check";
+    document.head.append(sheet);
+    document.body.append(probe);
+    const context = window.content?.fetch ? window.content : window;
+    const originalFetch = context.fetch;
+    const requests = [];
+    const cancelled = [];
+    context.fetch = async (url, init) => {
+      requests.push({ url, init });
+      if (url.includes("missing")) throw new TypeError("Cache miss");
+      if (url.includes("large")) return new Response(new ReadableStream({
+        start(controller) { if (url.includes("stream")) controller.enqueue(new Uint8Array(4 * 1024 * 1024)); },
+        cancel() { cancelled.push(url); }
+      }), { headers: url.includes("header") ? { "content-length": String(5 * 1024 * 1024) } : {} });
+      return new Response(new Uint8Array([1, 2, 3]));
+    };
+    try {
+      const result = await createBuilder().buildSnapshot(probe);
+      const serviceWorker = navigator.serviceWorker;
+      const controller = Object.getOwnPropertyDescriptor(serviceWorker, "controller");
+      const requestCount = requests.length;
+      try {
+        Object.defineProperty(serviceWorker, "controller", { configurable: true, value: {} });
+        await createBuilder().buildSnapshot(probe);
+      } finally {
+        if (controller) Object.defineProperty(serviceWorker, "controller", controller);
+        else delete serviceWorker.controller;
+      }
+      return {
+        "cached font bytes embedded": (result.html.match(/data:application\/octet-stream;base64,AQID/g) || []).length === 2,
+        "shared font URL read once": requests.filter(({ url }) => url.includes("/cached.")).length === 1,
+        "font reads are cache-only and same-origin": requests.length === 4 && requests.every(({ url, init }) => new URL(url).origin === location.origin && init.cache === "only-if-cached" && init.mode === "same-origin"),
+        "oversized font streams cancelled": cancelled.length === 2,
+        "service workers cannot turn font reads into network requests": requests.length === requestCount,
+        "cache misses keep blocked references": result.html.includes("/missing.woff2") && result.html.includes("font-src data: blob:")
+      };
+    } finally { context.fetch = originalFetch; probe.remove(); sheet.remove(); }
+  }
+
+  window.runCaptureBenchmark = async (count = 3000) => {
+    const tree = document.createElement("section");
+    tree.style.cssText = "width:600px;color:rgb(30,40,50);font:16px/1.4 system-ui";
+    tree.innerHTML = '<div style="padding:2px;border-bottom:1px solid #ccc">Reference text</div>'.repeat(count);
+    document.body.append(tree);
+    let maxTimerGap = 0;
+    let lastTick = performance.now();
+    const timer = setInterval(() => { const now = performance.now(); maxTimerGap = Math.max(maxTimerGap, now - lastTick); lastTick = now; }, 5);
+    try {
+      const builder = createBuilder();
+      const start = performance.now();
+      const hover = await builder.captureHoverState(tree);
+      const hoverMs = performance.now() - start;
+      let retainedStyleValues = 0;
+      for (const state of hover.values()) retainedStyleValues += state.size ?? state.values?.size ?? state.values?.length ?? 0;
+      const result = await builder.buildSnapshot(tree, hover);
+      maxTimerGap = Math.max(maxTimerGap, performance.now() - lastTick);
+      return { count: result.nodeCount, hoverMs: Math.round(hoverMs), captureMs: Math.round(performance.now() - start - hoverMs), maxTimerGap: Math.round(maxTimerGap), retainedStyleValues, bytes: result.byteCount };
+    } finally { clearInterval(timer); tree.remove(); }
+  };
+
+  window.runCaptureSafetyChecks = async () => {
+    const tree = document.createElement("section");
+    tree.innerHTML = `<div hidden>${"<span>Node</span>".repeat(20000)}</div>`;
+    document.body.append(tree);
+    try {
+      const hiddenPruned = (await createBuilder().captureHoverState(tree)).size === 1;
+      tree.firstChild.hidden = false;
+      let limitEnforced = false;
+      try { await createBuilder().captureHoverState(tree); } catch (error) { limitEnforced = /element safety limit/.test(error.message); }
+      const controller = new AbortController();
+      let cancelled = false;
+      try {
+        await createBuilder({ signal: controller.signal, onProgress: () => controller.abort() }).buildSnapshot(tree);
+      } catch (error) { cancelled = error.name === "AbortError"; }
+      const nested = await createBuilder().buildSnapshot([subject.querySelector("snapshot-card"), shadow.querySelector("section")]);
+      const earlyController = new AbortController();
+      const earlyCapture = createBuilder({ signal: earlyController.signal }).buildSnapshot(subject);
+      earlyController.abort();
+      let baselineCancelled = false;
+      try { await earlyCapture; } catch (error) { baselineCancelled = error.name === "AbortError"; }
+      return { hiddenPruned, limitEnforced, cancelled, baselineCancelled, nestedShadowSelection: nested.selectionCount === 1 };
+    } finally { tree.remove(); }
+  };
+</script>
+</html>

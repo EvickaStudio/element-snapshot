@@ -32,7 +32,7 @@
         marker: "data-element-snapshot-ui",
         baselineFrame: document.querySelector("#baseline")
       });
-      const hovered = builder.captureHoverState(subject);
+      const hovered = await builder.captureHoverState(subject);
       document.querySelector(".hoverable").classList.remove("simulated-hover");
       const snapshot = await builder.buildSnapshot(subject, hovered);
       const parsed = new DOMParser().parseFromString(snapshot.html, "text/html");
@@ -44,7 +44,7 @@
         && border.style.borderBottomStyle === "solid"
         && !border.style.borderLeftStyle
         && button.style.color === "rgb(238, 238, 238)"
-        && snapshot.html.includes(":hover{")
+        && /:hover[^{}]*\{/.test(snapshot.html)
         && fontCount === 1;
       document.querySelector("#result").textContent = passed ? "PASS: link, border, hover, compact styles" : "FAIL: inspect generated HTML";
       document.querySelector("#snapshot").srcdoc = snapshot.html;

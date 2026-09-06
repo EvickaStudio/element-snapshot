@@ -28,7 +28,8 @@ a single standalone HTML file or a portable ZIP bundle.
 - Multi-element selection with Shift-click to add, Ctrl/Cmd-click to toggle,
   Enter to finish, and clean document-order output without unrelated ancestors.
 - One-click whole-page capture using the same cleanup, font, SVG, and export pipeline.
-- Incremental capture for large trees instead of one long blocking pass.
+- Capture and hover sampling yield on an 8 ms work budget, with cancellation and
+  early hidden-subtree pruning. Only exportable computed properties are retained.
 - Normal and `:hover` visual states captured as compact computed-style differences.
 - Optional CSS/Web Animation recreation, including extracted keyframes and hover transitions.
 - Removal of scripts, event handlers, page stylesheets, hidden elements, comments,
@@ -36,25 +37,33 @@ a single standalone HTML file or a portable ZIP bundle.
 - Optional removal of classes, tracking `data-*` attributes, and IDs that are not
   referenced by the captured subtree.
 - Live values for form controls and a PNG fallback for readable canvas elements.
+- Open shadow DOM and assigned slots flattened into portable, styled HTML.
+- Already loaded, readable images embedded as PNG without network requests,
+  sharing the canvas pixel budget and reusing conversions for repeated images.
+- Gradient text fills, text strokes, variable fonts, vertical text, masks, and
+  additional SVG presentation properties retained in the capture.
 - Generated `::before` and `::after` content, including many CSS/SVG icons.
 - Local SVG sprite references, including external `<symbol>`, gradient, mask, and
   clip-path definitions used outside the selected subtree.
-- Matching `@font-face` rules for fonts used by captured elements, with font
-  source URLs rewritten for preview and ZIP asset extraction.
+- Matching `@font-face` rules, embedding same-origin fonts available in Firefox's
+  cache within a shared 4 MB limit. Cache misses never fall back to network requests.
 - Standalone HTML export that keeps embedded base64/data URL assets in one file.
 - ZIP export containing `index.html` and an `assets/` directory. It can extract
-  embedded images, inline SVG icons, CSS background images, masks, media, and
-  remote assets while rewriting their paths.
+  embedded images, inline SVG icons, and embedded CSS backgrounds, masks, media,
+  and fonts while rewriting their paths.
 - Asset-count, response-stream, decoded-data, and total-size limits to prevent
   unexpectedly large exports.
 - Inherited typography and color declarations emitted once instead of repeated
   on every descendant, while links and form controls retain values that Firefox
   would otherwise replace with native defaults; zero-width borders are omitted safely.
+- Standards-mode style comparison preserves reset heading and paragraph margins.
 - Estimated input-token count for the generated HTML, using the documented
   quad-token approximation rather than claiming an exact model tokenizer result.
 - Persistent white/black preview background selector for checking light, dark,
   or translucent captured content without changing the exported HTML. Whole-page
   snapshots retain their real site background instead of being overridden.
+- Wide captures retain their width in a horizontally scrollable preview, including
+  pages that hide their own horizontal overflow.
 
 ## Project structure
 
@@ -80,8 +89,8 @@ intended as a predictable size estimate, not an exact count for a specific AI mo
 
 The extension intentionally uses Firefox Manifest V2, `browser.*` WebExtension
 APIs, and Gecko-specific manifest metadata. Chrome is not the compatibility
-target for this version. This release targets Firefox Desktop; Android is not
-currently supported. Firefox 140 or newer is required.
+target for this version. This release has been validated on Firefox Desktop;
+Android behavior has not been verified. Firefox 140 or newer is required.
 
 The preview opens in a new tab. Copy the source, save the standalone HTML, or
 export a ZIP bundle. Press **Esc** during selection to restore the page without
@@ -139,14 +148,26 @@ XPI to be submitted to Mozilla Add-ons for signing.
 ## Known browser limitations
 
 - Closed shadow roots cannot be inspected.
+- Flattened open shadow trees do not preserve separate ID scopes; duplicate IDs
+  in different components can still collide in the exported document.
 - Cross-origin canvas pixels cannot be read when the source page has tainted the
   canvas; readable canvases are converted to PNG.
 - Remote HTTP(S) assets are not fetched and are removed from ZIP exports.
+- Uncached or cross-origin fonts and remote CSS background images remain blocked
+  by the snapshot policy. Font cache reads are skipped on pages controlled by a
+  service worker, which could otherwise turn cache reads into network requests.
+  Loaded `<img>` pixels can be embedded only when readable and within the shared
+  pixel/text limits; images without CORS permission may still be missing.
 - Inline SVG extraction intentionally converts each top-level SVG to an `<img>`;
   leave that option disabled if the SVG needs DOM interaction.
 - Canvas, WebGL, video-driven, and script-generated animations that do not expose
   Web Animation keyframes remain static snapshots.
 - Firefox system pages and the Add-ons site do not allow extension injection.
+
+The browser regression page is `tests/capture-fidelity-fixture.html`. Serve the
+repository locally (for example, `python3 -m http.server 8765`) and open that page
+in Firefox. Its console exposes `await runCaptureSafetyChecks()` and
+`await runCaptureBenchmark(3000)` for cancellation, limits, and timing checks.
 
 ## License
 
