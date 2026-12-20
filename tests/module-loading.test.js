@@ -25,23 +25,46 @@ test("capture module is exported on the shared script global", () => {
   );
 });
 
-test("background hands a pending snapshot to the preview exactly once", async () => {
+test("normal and private captures reach only their own preview tab, once", async () => {
   let listener;
+  let onRemoved;
+  let nextTabId = 7;
   const browser = {
+    i18n: { getMessage: (key) => key },
     storage: { local: { remove: async () => {} } },
     runtime: {
       getURL: (path) => `moz-extension://test/${path}`,
       onMessage: { addListener: (value) => { listener = value; } }
     },
-    tabs: { create: async ({ url }) => ({ id: 7, url }) }
+    tabs: {
+      create: async ({ url, windowId }) => ({ id: nextTabId++, url, windowId, incognito: windowId === 2 }),
+      onRemoved: { addListener: (value) => { onRemoved = value; } }
+    }
   };
   const context = vm.createContext({ browser });
   vm.runInContext(fs.readFileSync(require.resolve("../background.js"), "utf8"), context);
 
-  const snapshot = { html: "<p>captured</p>" };
-  await listener({ type: "element-snapshot-ready", snapshot });
-  assert.deepEqual(await listener({ type: "element-snapshot-take" }), snapshot);
-  assert.equal(await listener({ type: "element-snapshot-take" }), null);
+  const capture = (windowId, html) => listener(
+    { type: "element-snapshot-ready", snapshot: { html } },
+    { tab: { windowId, incognito: windowId === 2 } }
+  );
+  const take = (tab) => listener({ type: "element-snapshot-take" }, { tab, url: tab.url });
+  const [normal, privateTab] = await Promise.all([capture(1, "normal"), capture(2, "private")]);
+  assert.equal(normal.windowId, 1);
+  assert.equal(privateTab.windowId, 2);
+  assert.equal(await take({ ...privateTab, url: "https://example.org/" }), null);
+  assert.equal(await take({ ...normal, id: 99 }), null);
+  assert.deepEqual(await take(normal), { html: "normal" });
+  assert.deepEqual(await take(privateTab), { html: "private" });
+  assert.equal(await take(privateTab), null);
+
+  const closed = await capture(2, "discarded");
+  onRemoved(closed.id);
+  assert.equal(await take(closed), null);
+
+  browser.tabs.create = async () => ({ id: 11, incognito: false });
+  await assert.rejects(capture(2, "private"), /errorPreviewPrivacyMismatch/);
+  assert.equal(await take({ ...normal, id: 11 }), null);
 });
 
 test("popup markup contains selection delay radiogroup options", () => {

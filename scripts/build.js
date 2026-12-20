@@ -6,6 +6,7 @@ const projectRoot = path.resolve(__dirname, "..");
 const releaseEntries = [
   "LICENSE",
   "manifest.json",
+  "_locales",
   "background.js",
   "icons",
   "content",

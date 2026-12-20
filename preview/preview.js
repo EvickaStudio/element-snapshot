@@ -1,3 +1,6 @@
+const { t, applyI18n, formatNumber } = window.ElementSnapshotI18n;
+applyI18n(document);
+
 let snapshot;
 let toastTimer;
 const previewBackgroundKey = "elementSnapshotPreviewBackground";
@@ -20,7 +23,12 @@ function setPreviewBackground(color) {
   const toggle = $("#previewBackground");
   toggle.dataset.background = isBlack ? "black" : "white";
   toggle.setAttribute("aria-pressed", String(isBlack));
-  toggle.setAttribute("aria-label", `Switch preview background to ${isBlack ? "white" : "black"}`);
+  toggle.setAttribute(
+    "aria-label",
+    isBlack
+      ? t("previewSwitchBgToWhite", undefined, "Switch preview background to white")
+      : t("previewSwitchBgToBlack", undefined, "Switch preview background to black")
+  );
   applyPreviewBackground(isBlack ? "#000000" : "#ffffff");
 }
 
@@ -30,9 +38,9 @@ function currentPreviewBackground() {
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes)) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1048576).toFixed(1)} MB`;
+  if (bytes < 1024) return `${formatNumber(bytes)} B`;
+  if (bytes < 1048576) return `${formatNumber(bytes / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB`;
+  return `${formatNumber(bytes / 1048576, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 }
 
 function filename(extension) {
@@ -64,7 +72,10 @@ async function initialize() {
   const previewBackground = stored[previewBackgroundKey] === "#000000" ? "#000000" : "#ffffff";
   setPreviewBackground(previewBackground);
   if (!snapshot) {
-    $("main").innerHTML = '<p class="empty">No snapshot found. Select an element from the extension menu first.</p>';
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = t("previewEmptyState", undefined, "No snapshot found. Select an element from the extension menu first.");
+    $("main").replaceChildren(empty);
     document.querySelectorAll("header button").forEach((button) => { button.disabled = true; });
     return;
   }
@@ -74,28 +85,28 @@ async function initialize() {
   frame.srcdoc = snapshot.html;
   $("#code").value = snapshot.html;
   $("#meta").textContent = `${snapshot.selector} · ${snapshot.sourceUrl}`;
-  $("#nodes").textContent = (snapshot.nodeCount || 0).toLocaleString();
+  $("#nodes").textContent = formatNumber(snapshot.nodeCount || 0);
   $("#size").textContent = formatBytes(snapshot.byteCount || new TextEncoder().encode(snapshot.html).length);
-  $("#dimensions").textContent = `${Math.round(snapshot.width)} × ${Math.round(snapshot.height)}`;
-  $("#tokens").textContent = window.ElementSnapshotTokens.countQuadTokens(snapshot.html).toLocaleString();
+  $("#dimensions").textContent = `${formatNumber(Math.round(snapshot.width))} × ${formatNumber(Math.round(snapshot.height))}`;
+  $("#tokens").textContent = formatNumber(window.ElementSnapshotTokens.countQuadTokens(snapshot.html));
 }
 
 $("#copy").addEventListener("click", async () => {
   if (!snapshot) return;
   await navigator.clipboard.writeText(snapshot.html);
-  notify("HTML copied to clipboard");
+  notify(t("previewToastCopied", undefined, "HTML copied to clipboard"));
 });
 
 $("#download").addEventListener("click", () => {
   if (!snapshot) return;
   downloadBlob(new Blob([snapshot.html], { type: "text/html;charset=utf-8" }), filename("html"));
-  notify("Standalone HTML saved");
+  notify(t("previewToastHtmlSaved", undefined, "Standalone HTML saved"));
 });
 
 $("#refresh").addEventListener("click", () => {
   if (!snapshot) return;
   $("#preview").srcdoc = snapshot.html;
-  notify("Preview refreshed");
+  notify(t("previewToastRefreshed", undefined, "Preview refreshed"));
 });
 
 $("#previewBackground").addEventListener("click", async () => {
@@ -112,24 +123,33 @@ $("#bundle").addEventListener("click", async (event) => {
   if (!snapshot) return;
   const button = event.currentTarget;
   button.disabled = true;
-  button.textContent = "Preparing…";
+  button.textContent = t("previewBundlePreparing", undefined, "Preparing…");
   try {
     const result = await window.ElementSnapshotExport.bundleSnapshot(snapshot.html, {
       extractEmbedded: $("#extractEmbedded").checked,
       extractSvg: $("#extractSvg").checked
     }, ({ phase, assetCount }) => {
-      if (phase === "assets") button.textContent = `Packing ${assetCount}…`;
+      if (phase === "assets") button.textContent = t("previewBundlePacking", [formatNumber(assetCount)], "Packing $1…");
     });
     downloadBlob(result.blob, filename("zip"));
-    const summary = `${result.assetCount} asset${result.assetCount === 1 ? "" : "s"} · ${formatBytes(result.totalAssetBytes)}`;
-    notify(result.warnings.length ? `ZIP saved (${summary}); ${result.warnings.length} unsafe or remote reference(s) removed` : `ZIP saved · ${summary}`, result.warnings.length ? "warning" : "normal", 6000);
+    const assetCountLabel = result.assetCount === 1
+      ? t("previewAssetCountSingle", [formatNumber(result.assetCount)], "$1 asset")
+      : t("previewAssetCountPlural", [formatNumber(result.assetCount)], "$1 assets");
+    const summary = `${assetCountLabel} · ${formatBytes(result.totalAssetBytes)}`;
+    const warningCount = result.warnings.length;
+    const message = warningCount
+      ? (warningCount === 1
+        ? t("previewToastZipSavedWithWarningSingle", [summary, formatNumber(warningCount)], "ZIP saved ($1); $2 unsafe or remote reference removed")
+        : t("previewToastZipSavedWithWarningPlural", [summary, formatNumber(warningCount)], "ZIP saved ($1); $2 unsafe or remote references removed"))
+      : t("previewToastZipSaved", [summary], "ZIP saved · $1");
+    notify(message, warningCount ? "warning" : "normal", 6000);
   } catch (error) {
     console.error("Bundle export failed", error);
-    notify(`Export failed: ${error.message}`, "error", 7000);
+    notify(t("previewToastExportFailed", [error.message], "Export failed: $1"), "error", 7000);
   } finally {
     button.disabled = false;
-    button.textContent = "Export ZIP";
+    button.textContent = t("previewActionExportZip", undefined, "Export ZIP");
   }
 });
 
-initialize().catch((error) => notify(`Could not load snapshot: ${error.message}`, "error"));
+initialize().catch((error) => notify(t("previewToastLoadFailed", [error.message], "Could not load snapshot: $1"), "error"));

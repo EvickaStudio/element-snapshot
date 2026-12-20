@@ -3,40 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Element Snapshot</title>
+  <title data-i18n="extensionName">Element Snapshot</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <main>
     <header>
       <img class="mark" src="../icons/icon-96.png" alt="">
-      <div><h1>Element Snapshot</h1><p>Capture and export page elements</p></div>
+      <div><h1 data-i18n="extensionName">Element Snapshot</h1><p data-i18n="popupSubtitle">Capture and export page elements</p></div>
     </header>
 
     <fieldset>
-      <legend>Capture options</legend>
-      <label class="option-coral"><input id="removeHidden" type="checkbox" checked><span>Remove hidden elements<small>Skips <code>display:none</code> and hidden content</small></span></label>
-      <label class="option-lime"><input id="capturePseudo" type="checkbox" checked><span>Capture generated icons<small>Preserves visible <code>::before</code> and <code>::after</code></small></span></label>
-      <label class="option-green"><input id="captureAnimations" type="checkbox"><span>Preserve motion<small>Recreates CSS keyframes and hover transitions</small></span></label>
-      <label class="option-gray"><input id="stripPageMetadata" type="checkbox"><span>Strip page metadata<small>Removes classes, tracking data, and unused IDs</small></span></label>
+      <legend data-i18n="popupOptionsLegend">Capture options</legend>
+      <label class="option-coral"><input id="removeHidden" type="checkbox" checked><span><span class="option-title" data-i18n="popupOptionRemoveHidden">Remove hidden elements</span><small data-i18n="popupOptionRemoveHiddenDesc" data-i18n-code="display:none">Skips <code>display:none</code> and hidden content</small></span></label>
+      <label class="option-lime"><input id="capturePseudo" type="checkbox" checked><span><span class="option-title" data-i18n="popupOptionCapturePseudo">Capture generated icons</span><small data-i18n="popupOptionCapturePseudoDesc" data-i18n-code="::before|::after">Preserves visible <code>::before</code> and <code>::after</code></small></span></label>
+      <label class="option-green"><input id="captureAnimations" type="checkbox"><span><span class="option-title" data-i18n="popupOptionCaptureAnimations">Preserve motion</span><small data-i18n="popupOptionCaptureAnimationsDesc">Recreates CSS keyframes and hover transitions</small></span></label>
+      <label class="option-gray"><input id="stripPageMetadata" type="checkbox"><span><span class="option-title" data-i18n="popupOptionStripPageMetadata">Strip page metadata</span><small data-i18n="popupOptionStripPageMetadataDesc">Removes classes, tracking data, and unused IDs</small></span></label>
+      <label class="option-purple"><input id="omitAssetData" type="checkbox"><span><span class="option-title" data-i18n="popupOptionOmitAssetData">Skip image &amp; font data</span><small data-i18n="popupOptionOmitAssetDataDesc">Keeps URLs and sizes; far fewer tokens for AI</small></span></label>
+      <label class="option-coral"><input id="includePasswords" type="checkbox" autocomplete="off"><span><span class="option-title" data-i18n="popupOptionIncludePasswords">Include passwords this time</span><small data-i18n="popupOptionIncludePasswordsDesc">Exports password fields as plain text</small></span></label>
     </fieldset>
 
     <div class="delay-row">
-      <span class="delay-title">Delay</span>
-      <div class="delay-group" role="radiogroup" aria-label="Selection delay">
-        <label class="delay-pill"><input type="radio" name="delay" value="0" checked><span>Off</span></label>
-        <label class="delay-pill"><input type="radio" name="delay" value="3"><span>3s</span></label>
-        <label class="delay-pill"><input type="radio" name="delay" value="5"><span>5s</span></label>
+      <span class="delay-title" data-i18n="popupDelayLabel">Delay</span>
+      <div class="delay-group" role="radiogroup" aria-label="Selection delay" data-i18n-aria-label="popupDelayGroupAriaLabel">
+        <label class="delay-pill"><input type="radio" name="delay" value="0" checked><span data-i18n="popupDelayOff">Off</span></label>
+        <label class="delay-pill"><input type="radio" name="delay" value="3"><span data-i18n="popupDelaySeconds" data-i18n-args="3">3s</span></label>
+        <label class="delay-pill"><input type="radio" name="delay" value="5"><span data-i18n="popupDelaySeconds" data-i18n-args="5">5s</span></label>
       </div>
     </div>
 
     <div class="capture-actions">
-      <button id="select" type="button"><span>Select an element</span><kbd>Esc</kbd></button>
-      <button id="page" type="button"><span>Capture whole page</span><span aria-hidden="true">↗</span></button>
+      <button id="select" type="button"><span data-i18n="popupSelectElement">Select an element</span><kbd data-i18n="popupKeyEsc">Esc</kbd></button>
+      <button id="page" type="button"><span data-i18n="popupCaptureWholePage">Capture whole page</span><span aria-hidden="true">↗</span></button>
     </div>
     <p id="status" role="status" aria-live="polite"></p>
-    <p class="hint">Shift adds, Ctrl/Cmd toggles, Enter finishes, Esc cancels</p>
+    <p class="hint" data-i18n="popupShortcutsHint">Shift adds, Ctrl/Cmd toggles, Enter finishes, Esc cancels</p>
   </main>
+  <script src="../shared/i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

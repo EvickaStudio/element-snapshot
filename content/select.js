@@ -1,13 +1,19 @@
-(async () => {
+browser.runtime.onMessage.addListener(function startCapture(request) {
+  if (request?.type !== "element-snapshot-start") return;
+  browser.runtime.onMessage.removeListener(startCapture);
   if (window.__elementSnapshotCleanup) window.__elementSnapshotCleanup();
-  if (!globalThis.ElementSnapshotCapture) throw new Error("Element Snapshot capture module was not loaded.");
+  const i18n = globalThis.ElementSnapshotI18n;
+  const formatNumber = (value) => (i18n ? i18n.formatNumber(value) : Number(value).toLocaleString());
+  const t = (key, substitutions, fallback = "") => {
+    if (i18n) return i18n.t(key, substitutions, fallback);
+    if (!fallback || substitutions === undefined || substitutions === null) return fallback;
+    const list = Array.isArray(substitutions) ? substitutions : [substitutions];
+    return fallback.replace(/\$(\d+)/g, (match, index) => (list[Number(index) - 1] === undefined ? match : String(list[Number(index) - 1])));
+  };
+  if (!globalThis.ElementSnapshotCapture) throw new Error(t("selectErrorCaptureModuleMissing", undefined, "Element Snapshot capture module was not loaded."));
 
-  const defaults = { removeHidden: true, capturePseudo: true, stripPageMetadata: false, captureAnimations: false, captureDelay: 0 };
-  const stored = await browser.storage.local.get(["elementSnapshotOptions", "elementSnapshotCaptureMode"]);
-  const options = { ...defaults, ...stored.elementSnapshotOptions };
-  const captureMode = stored.elementSnapshotCaptureMode === "page" ? "page" : "element";
+  const { options, captureMode } = request;
   const captureDelay = Math.max(0, Number(options.captureDelay) || 0);
-  await browser.storage.local.remove("elementSnapshotCaptureMode");
   const marker = "data-element-snapshot-ui";
   const root = document.documentElement;
   const oldScrollBehavior = root.style.scrollBehavior;
@@ -122,7 +128,9 @@
       display: "block", left: `${rect.left}px`, top: `${rect.top}px`,
       width: `${rect.width}px`, height: `${rect.height}px`
     });
-    const count = selectedElements.length ? ` · ${selectedElements.length} selected` : "";
+    const count = selectedElements.length
+      ? ` · ${t("selectCountSelected", [formatNumber(selectedElements.length)], "$1 selected")}`
+      : "";
     label.textContent = `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ""}${count}`;
     Object.assign(label.style, {
       display: "block", left: `${Math.max(4, rect.left)}px`, top: `${Math.max(4, rect.top - 30)}px`
@@ -146,7 +154,13 @@
   };
 
 
-  const captureElement = async (selected, hoverState, message = "Capturing…") => {
+  const capturingElementsMessage = (count) => (
+    count === 1
+      ? t("selectCapturingSingleElement", [formatNumber(count)], "Capturing $1 element…")
+      : t("selectCapturingMultipleElements", [formatNumber(count)], "Capturing $1 elements…")
+  );
+
+  const captureElement = async (selected, hoverState, message = t("selectCapturing", undefined, "Capturing…")) => {
     if (capturing) return;
     if (!selected) return;
     capturing = true;
@@ -168,7 +182,7 @@
       if (cancelled) return;
       console.error("Element Snapshot failed", error);
       cleanup();
-      alert(`Element Snapshot failed: ${error.message}`);
+      alert(t("selectErrorFailed", [error.message], "Element Snapshot failed: $1"));
     }
   };
 
@@ -180,7 +194,7 @@
     const toggles = event.ctrlKey || event.metaKey;
     if (toggles && selectedElements.includes(selected)) {
       removeSelection(selected);
-      label.textContent = `${selectedElements.length} selected · Enter to capture`;
+      label.textContent = t("selectCountEnterToCapture", [formatNumber(selectedElements.length)], "$1 selected · Enter to capture");
       return;
     }
     preparing = true;
@@ -189,17 +203,17 @@
       if (cancelled) return;
       if (event.shiftKey || toggles) {
         addSelection(selected, hoverState);
-        label.textContent = `${selectedElements.length} selected · Enter to capture`;
+        label.textContent = t("selectCountEnterToCapture", [formatNumber(selectedElements.length)], "$1 selected · Enter to capture");
       } else if (selectedElements.length) {
         addSelection(selected, hoverState);
-        await captureElement([...selectedElements], selectedHoverState, `Capturing ${selectedElements.length} elements…`);
+        await captureElement([...selectedElements], selectedHoverState, capturingElementsMessage(selectedElements.length));
       } else {
         await captureElement(selected, hoverState);
       }
     } catch (error) {
       if (cancelled) return;
       cleanup();
-      alert(`Element Snapshot failed: ${error.message}`);
+      alert(t("selectErrorFailed", [error.message], "Element Snapshot failed: $1"));
     } finally {
       preparing = false;
     }
@@ -214,7 +228,7 @@
     if (event.key === "Escape") { stop(event); cleanup(); }
     if (event.key === "Enter" && selectedElements.length && !capturing && !preparing) {
       stop(event);
-      captureElement([...selectedElements], selectedHoverState, `Capturing ${selectedElements.length} elements…`);
+      captureElement([...selectedElements], selectedHoverState, capturingElementsMessage(selectedElements.length));
     }
   };
   const holdScroll = () => { if (window.scrollX !== fixedScroll[0] || window.scrollY !== fixedScroll[1]) window.scrollTo(...fixedScroll); };
@@ -258,7 +272,11 @@
       marker,
       baselineFrame,
       signal: captureController.signal,
-      onProgress: (nodeCount) => { label.textContent = `Capturing… ${nodeCount.toLocaleString()} elements`; }
+      onProgress: (nodeCount) => {
+        label.textContent = nodeCount === 1
+          ? t("selectCapturingProgressSingle", [formatNumber(nodeCount)], "Capturing… $1 element")
+          : t("selectCapturingProgressPlural", [formatNumber(nodeCount)], "Capturing… $1 elements");
+      }
     });
 
     for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup"]) document.addEventListener(type, stop, captureEvents);
@@ -274,7 +292,7 @@
       if (initialElement) highlight(initialElement);
     }
 
-    if (captureMode === "page") captureElement(document.body, new Map(), "Capturing whole page…");
+    if (captureMode === "page") captureElement(document.body, new Map(), t("selectCapturingWholePage", undefined, "Capturing whole page…"));
   };
 
   let lastPoint = null;
@@ -316,15 +334,20 @@
 
     const hud = document.createElement("div");
     hud.setAttribute(marker, "");
+    const uiDir = t("@@bidi_dir");
+    if (uiDir === "ltr" || uiDir === "rtl") hud.dir = uiDir;
     Object.assign(hud.style, {
       position: "fixed",
       top: "16px",
       left: "50%",
       transform: "translateX(-50%)",
+      maxWidth: "calc(100vw - 24px)",
       zIndex: "2147483647",
       display: "flex",
+      flexWrap: "wrap",
       alignItems: "center",
-      gap: "12px",
+      justifyContent: "center",
+      gap: "8px 12px",
       padding: "6px 10px 6px 14px",
       border: "1px solid #9882dc",
       borderRadius: "10px",
@@ -342,11 +365,10 @@
       color: "rgba(240, 240, 240, 0.85)",
       fontSize: "12px",
       lineHeight: "1.3",
-      whiteSpace: "nowrap"
+      textAlign: "center"
     });
 
     const isPage = captureMode === "page";
-    const actionPrefix = document.createTextNode(`${isPage ? "Capturing page in " : "Activating selector in "}`);
     const countdownStrong = document.createElement("strong");
     countdownStrong.setAttribute(marker, "");
     Object.assign(countdownStrong.style, {
@@ -356,15 +378,25 @@
       backgroundColor: "rgb(47, 47, 47)",
       color: "rgb(255, 255, 255)",
       fontVariantNumeric: "tabular-nums",
-      minWidth: "22px",
+      minWidth: "26px",
       textAlign: "center",
+      whiteSpace: "nowrap",
       fontWeight: "650"
     });
-    const actionSuffix = document.createTextNode(" — interact with page now");
-    text.append(actionPrefix, countdownStrong, actionSuffix);
+    const countdownKey = isPage ? "selectCountdownPage" : "selectCountdownSelector";
+    const countdownFallback = isPage
+      ? "Capturing page in $1 — interact with page now"
+      : "Activating selector in $1 — interact with page now";
+    if (i18n?.setTemplatedNodes) {
+      i18n.setTemplatedNodes(text, countdownKey, [countdownStrong], countdownFallback);
+    } else {
+      const sentinel = "\uE0000\uE001";
+      const parts = t(countdownKey, [sentinel], countdownFallback).split(sentinel);
+      text.append(document.createTextNode(parts[0] || ""), countdownStrong, document.createTextNode(parts[1] || ""));
+    }
 
     const updateText = () => {
-      countdownStrong.textContent = `${remaining}s`;
+      countdownStrong.textContent = t("selectCountdownSeconds", [remaining], "$1s");
     };
     updateText();
 
@@ -373,13 +405,16 @@
     Object.assign(actions.style, {
       display: "flex",
       gap: "5px",
-      alignItems: "center"
+      alignItems: "center",
+      flex: "none"
     });
 
     const armButton = document.createElement("button");
     armButton.setAttribute(marker, "");
     armButton.type = "button";
-    armButton.textContent = isPage ? "Capture now" : "Arm now";
+    armButton.textContent = isPage
+      ? t("selectCountdownCaptureNow", undefined, "Capture now")
+      : t("selectCountdownArmNow", undefined, "Arm now");
     Object.assign(armButton.style, {
       display: "inline-flex",
       alignItems: "center",
@@ -392,7 +427,8 @@
       fontSize: "11px",
       fontWeight: "700",
       cursor: "pointer",
-      lineHeight: "1.3"
+      lineHeight: "1.3",
+      whiteSpace: "nowrap"
     });
     armButton.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -403,7 +439,7 @@
     const cancelButton = document.createElement("button");
     cancelButton.setAttribute(marker, "");
     cancelButton.type = "button";
-    cancelButton.textContent = "Cancel";
+    cancelButton.textContent = t("selectCountdownCancel", undefined, "Cancel");
     Object.assign(cancelButton.style, {
       display: "inline-flex",
       alignItems: "center",
@@ -417,7 +453,8 @@
       fontSize: "11px",
       fontWeight: "500",
       cursor: "pointer",
-      lineHeight: "1.3"
+      lineHeight: "1.3",
+      whiteSpace: "nowrap"
     });
     cancelButton.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -439,4 +476,4 @@
   } else {
     armSelector();
   }
-})();
+});

@@ -1,19 +1,21 @@
-let pendingSnapshot = null;
+const previewUrl = browser.runtime.getURL("preview/preview.html");
+const pendingSnapshots = new Map();
 browser.storage.local.remove("elementSnapshot").catch(() => {});
 
-browser.runtime.onMessage.addListener(async (message) => {
+browser.tabs.onRemoved.addListener((tabId) => pendingSnapshots.delete(tabId));
+
+browser.runtime.onMessage.addListener(async (message, sender) => {
   if (message?.type === "element-snapshot-ready") {
-    pendingSnapshot = message.snapshot;
-    try {
-      return await browser.tabs.create({ url: browser.runtime.getURL("preview/preview.html") });
-    } catch (error) {
-      pendingSnapshot = null;
-      throw error;
-    }
+    const { windowId, incognito } = sender.tab;
+    const preview = await browser.tabs.create({ windowId, url: previewUrl });
+    if (preview.incognito !== incognito) throw new Error(browser.i18n.getMessage("errorPreviewPrivacyMismatch"));
+    pendingSnapshots.set(preview.id, message.snapshot);
+    return preview;
   }
   if (message?.type === "element-snapshot-take") {
-    const snapshot = pendingSnapshot;
-    pendingSnapshot = null;
+    if (sender.url !== previewUrl || !sender.tab) return null;
+    const snapshot = pendingSnapshots.get(sender.tab.id) ?? null;
+    pendingSnapshots.delete(sender.tab.id);
     return snapshot;
   }
 });

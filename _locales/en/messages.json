@@ -1,0 +1,628 @@
+{
+  "extensionName": {
+    "message": "Element Snapshot",
+    "description": "Name of the extension shown in Firefox and UI headers."
+  },
+  "extensionDescription": {
+    "message": "Select, clean, preview, and export a page element as standalone HTML or a portable asset bundle.",
+    "description": "Short description of the extension shown in the Firefox Add-ons Manager."
+  },
+  "popupSubtitle": {
+    "message": "Capture and export page elements",
+    "description": "Subtitle under the extension name in the popup header."
+  },
+  "popupOptionsLegend": {
+    "message": "Capture options",
+    "description": "Section heading above capture option checkboxes in the popup."
+  },
+  "popupOptionRemoveHidden": {
+    "message": "Remove hidden elements",
+    "description": "Label for the option that omits hidden elements."
+  },
+  "popupOptionRemoveHiddenDesc": {
+    "message": "Skips $STYLE$ and hidden content",
+    "description": "Description for the remove hidden elements option.",
+    "placeholders": {
+      "style": {
+        "content": "$1",
+        "example": "display:none"
+      }
+    }
+  },
+  "popupOptionCapturePseudo": {
+    "message": "Capture generated icons",
+    "description": "Label for the option that preserves CSS pseudo-elements."
+  },
+  "popupOptionCapturePseudoDesc": {
+    "message": "Preserves visible $BEFORE$ and $AFTER$",
+    "description": "Description for the capture generated icons option.",
+    "placeholders": {
+      "before": {
+        "content": "$1",
+        "example": "::before"
+      },
+      "after": {
+        "content": "$2",
+        "example": "::after"
+      }
+    }
+  },
+  "popupOptionCaptureAnimations": {
+    "message": "Preserve motion",
+    "description": "Label for the option that preserves CSS animations and transitions."
+  },
+  "popupOptionCaptureAnimationsDesc": {
+    "message": "Recreates CSS keyframes and hover transitions",
+    "description": "Description for the preserve motion option."
+  },
+  "popupOptionStripPageMetadata": {
+    "message": "Strip page metadata",
+    "description": "Label for the option that strips classes, tracking data, and unused IDs."
+  },
+  "popupOptionStripPageMetadataDesc": {
+    "message": "Removes classes, tracking data, and unused IDs",
+    "description": "Description for the strip page metadata option."
+  },
+  "popupOptionOmitAssetData": {
+    "message": "Skip image & font data",
+    "description": "Label for the AI-friendly option that omits large embedded image and font payloads."
+  },
+  "popupOptionOmitAssetDataDesc": {
+    "message": "Keeps URLs and sizes; far fewer tokens for AI",
+    "description": "Description for the skip image and font data option."
+  },
+  "popupOptionIncludePasswords": {
+    "message": "Include passwords this time",
+    "description": "Label for the one-shot option to include password field values."
+  },
+  "popupOptionIncludePasswordsDesc": {
+    "message": "Exports password fields as plain text",
+    "description": "Description for the include passwords option."
+  },
+  "popupDelayLabel": {
+    "message": "Delay",
+    "description": "Label next to the selection delay radio pills."
+  },
+  "popupDelayGroupAriaLabel": {
+    "message": "Selection delay",
+    "description": "Accessible label for the selection delay radio group."
+  },
+  "popupDelayOff": {
+    "message": "Off",
+    "description": "Radio option for no capture delay."
+  },
+  "popupDelaySeconds": {
+    "message": "$SECONDS$s",
+    "description": "Short seconds label inside a delay pill, e.g. 3s.",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "popupSelectElement": {
+    "message": "Select an element",
+    "description": "Primary popup button label when no delay is set."
+  },
+  "popupSelectAfterDelay": {
+    "message": "Select after $SECONDS$s",
+    "description": "Primary popup button label when a countdown delay is set.",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "popupDelayBadge": {
+    "message": "⏱ $SECONDS$s",
+    "description": "Badge shown on the select button when a delay is active.",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "popupKeyEsc": {
+    "message": "Esc",
+    "description": "Escape key cap shown on the select button."
+  },
+  "popupCaptureWholePage": {
+    "message": "Capture whole page",
+    "description": "Secondary popup button to capture the full page."
+  },
+  "popupStatusCapturingPage": {
+    "message": "Capturing whole page…",
+    "description": "Popup status text while starting a whole-page capture."
+  },
+  "popupStatusStartingCountdown": {
+    "message": "Starting $SECONDS$s countdown…",
+    "description": "Popup status text while starting a delayed capture countdown.",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "popupStatusStartingSelector": {
+    "message": "Starting selector…",
+    "description": "Popup status text while starting the element picker."
+  },
+  "popupErrorCannotInspect": {
+    "message": "This page cannot be inspected.",
+    "description": "Fallback error message when the active tab blocks content script injection."
+  },
+  "popupShortcutsHint": {
+    "message": "Shift adds, Ctrl/Cmd toggles, Enter finishes, Esc cancels",
+    "description": "Keyboard shortcuts hint at the bottom of the popup."
+  },
+  "selectErrorCaptureModuleMissing": {
+    "message": "Element Snapshot capture module was not loaded.",
+    "description": "Error thrown if capture.js did not initialize before select.js."
+  },
+  "selectCountSelected": {
+    "message": "$COUNT$ selected",
+    "description": "Suffix in the hover label showing how many elements are selected.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "2"
+      }
+    }
+  },
+  "selectCountEnterToCapture": {
+    "message": "$COUNT$ selected · Enter to capture",
+    "description": "Hover label shown after adding or toggling an element in multi-select mode.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "2"
+      }
+    }
+  },
+  "selectCapturing": {
+    "message": "Capturing…",
+    "description": "In-page status label while capturing a single element."
+  },
+  "selectCapturingSingleElement": {
+    "message": "Capturing $COUNT$ element…",
+    "description": "In-page status label while capturing 1 selected element.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "selectCapturingMultipleElements": {
+    "message": "Capturing $COUNT$ elements…",
+    "description": "In-page status label while capturing multiple selected elements.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "selectCapturingProgressSingle": {
+    "message": "Capturing… $COUNT$ element",
+    "description": "Progress label during capture when 1 DOM element has been processed.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "selectCapturingProgressPlural": {
+    "message": "Capturing… $COUNT$ elements",
+    "description": "Progress label during capture showing how many DOM elements have been processed.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "250"
+      }
+    }
+  },
+  "selectCapturingWholePage": {
+    "message": "Capturing whole page…",
+    "description": "In-page status label while capturing the whole page."
+  },
+  "selectErrorFailed": {
+    "message": "Element Snapshot failed: $MESSAGE$",
+    "description": "Alert shown when capturing fails.",
+    "placeholders": {
+      "message": {
+        "content": "$1",
+        "example": "Capture exceeds the safety limit"
+      }
+    }
+  },
+  "selectCountdownPage": {
+    "message": "Capturing page in $COUNTDOWN$ — interact with page now",
+    "description": "Countdown banner text before capturing the whole page.",
+    "placeholders": {
+      "countdown": {
+        "content": "$1",
+        "example": "3s"
+      }
+    }
+  },
+  "selectCountdownSelector": {
+    "message": "Activating selector in $COUNTDOWN$ — interact with page now",
+    "description": "Countdown banner text before activating the element selector.",
+    "placeholders": {
+      "countdown": {
+        "content": "$1",
+        "example": "3s"
+      }
+    }
+  },
+  "selectCountdownSeconds": {
+    "message": "$SECONDS$s",
+    "description": "Remaining seconds displayed in the countdown badge.",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "selectCountdownCaptureNow": {
+    "message": "Capture now",
+    "description": "Button in the countdown HUD to immediately capture the whole page."
+  },
+  "selectCountdownArmNow": {
+    "message": "Arm now",
+    "description": "Button in the countdown HUD to immediately activate the element selector."
+  },
+  "selectCountdownCancel": {
+    "message": "Cancel",
+    "description": "Button in the countdown HUD to cancel the pending capture."
+  },
+  "previewPageTitle": {
+    "message": "Element Snapshot preview",
+    "description": "Browser tab title for the preview page."
+  },
+  "previewLoadingCapture": {
+    "message": "Loading capture…",
+    "description": "Placeholder metadata shown in the preview header while loading."
+  },
+  "previewActionCopyHtml": {
+    "message": "Copy HTML",
+    "description": "Header button to copy standalone HTML to the clipboard."
+  },
+  "previewActionSaveHtml": {
+    "message": "Save HTML",
+    "description": "Header button to download standalone HTML."
+  },
+  "previewActionExportZip": {
+    "message": "Export ZIP",
+    "description": "Header button to export the snapshot as a ZIP bundle."
+  },
+  "previewHeading": {
+    "message": "Preview",
+    "description": "Heading of the preview workspace panel."
+  },
+  "previewSafetyNotice": {
+    "message": "Scripts are disabled in this isolated frame.",
+    "description": "Subheading under Preview explaining that scripts cannot execute."
+  },
+  "previewBackgroundControlTitle": {
+    "message": "Change only the preview background",
+    "description": "Tooltip on the preview background toggle control."
+  },
+  "previewBackgroundLabel": {
+    "message": "Background",
+    "description": "Label next to the white/black preview background toggle."
+  },
+  "previewSwitchBgToBlack": {
+    "message": "Switch preview background to black",
+    "description": "Accessible label for the preview background toggle when currently white."
+  },
+  "previewSwitchBgToWhite": {
+    "message": "Switch preview background to white",
+    "description": "Accessible label for the preview background toggle when currently black."
+  },
+  "previewBackgroundWhite": {
+    "message": "White",
+    "description": "Label for the white preview background option."
+  },
+  "previewBackgroundBlack": {
+    "message": "Black",
+    "description": "Label for the black preview background option."
+  },
+  "previewRefreshTitle": {
+    "message": "Refresh preview",
+    "description": "Tooltip and accessible label for the preview refresh button."
+  },
+  "previewViewportAriaLabel": {
+    "message": "Scrollable capture preview",
+    "description": "Accessible label for the scrollable preview container."
+  },
+  "previewFrameTitle": {
+    "message": "Extracted element preview",
+    "description": "Accessible title for the sandboxed preview iframe."
+  },
+  "previewBundleHeading": {
+    "message": "ZIP bundle",
+    "description": "Heading of the ZIP export options card."
+  },
+  "previewBundleDescription": {
+    "message": "Creates $INDEX$ and an $ASSETS$ folder with rewritten paths.",
+    "description": "Description of the ZIP bundle structure.",
+    "placeholders": {
+      "index": {
+        "content": "$1",
+        "example": "index.html"
+      },
+      "assets": {
+        "content": "$2",
+        "example": "assets/"
+      }
+    }
+  },
+  "previewOptionExtractEmbedded": {
+    "message": "Extract embedded images",
+    "description": "Checkbox label for extracting embedded data URL assets into ZIP files."
+  },
+  "previewOptionExtractEmbeddedDesc": {
+    "message": "Moves base64 and data URL assets into files",
+    "description": "Description for extracting embedded images."
+  },
+  "previewOptionExtractSvg": {
+    "message": "Extract inline SVG icons",
+    "description": "Checkbox label for extracting inline SVG elements into separate files."
+  },
+  "previewOptionExtractSvgDesc": {
+    "message": "Saves each top-level SVG as a reusable file",
+    "description": "Description for extracting inline SVG icons."
+  },
+  "previewStatsAriaLabel": {
+    "message": "Capture statistics",
+    "description": "Accessible label for the capture statistics grid."
+  },
+  "previewStatElements": {
+    "message": "Elements",
+    "description": "Statistic card label for captured DOM element count."
+  },
+  "previewStatHtmlSize": {
+    "message": "HTML size",
+    "description": "Statistic card label for generated HTML byte size."
+  },
+  "previewStatDimensions": {
+    "message": "Dimensions",
+    "description": "Statistic card label for captured width and height."
+  },
+  "previewStatEstTokens": {
+    "message": "Est. input tokens",
+    "description": "Statistic card label for estimated AI input tokens."
+  },
+  "previewStatEstTokensTitle": {
+    "message": "Four printable ASCII characters per pseudo-token; other characters count individually",
+    "description": "Tooltip explaining how estimated input tokens are calculated."
+  },
+  "previewGeneratedHtmlHeading": {
+    "message": "Generated HTML",
+    "description": "Heading above the read-only HTML code viewer."
+  },
+  "previewGeneratedHtmlSubheading": {
+    "message": "Clean, standalone source",
+    "description": "Subheading under Generated HTML."
+  },
+  "errorPreviewPrivacyMismatch": {
+    "message": "Preview stopped because one tab is private and the other is not.",
+    "description": "Shown when the preview and source tabs have different private browsing modes."
+  },
+  "previewEmptyState": {
+    "message": "No snapshot found. Select an element from the extension menu first.",
+    "description": "Message shown when the preview page is opened without a pending snapshot."
+  },
+  "previewToastCopied": {
+    "message": "HTML copied to clipboard",
+    "description": "Toast notification after copying standalone HTML."
+  },
+  "previewToastHtmlSaved": {
+    "message": "Standalone HTML saved",
+    "description": "Toast notification after downloading standalone HTML."
+  },
+  "previewToastRefreshed": {
+    "message": "Preview refreshed",
+    "description": "Toast notification after refreshing the preview frame."
+  },
+  "previewBundlePreparing": {
+    "message": "Preparing…",
+    "description": "ZIP button label while preparing the export."
+  },
+  "previewBundlePacking": {
+    "message": "Packing $COUNT$…",
+    "description": "ZIP button label showing how many assets have been packed so far.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "previewAssetCountSingle": {
+    "message": "$COUNT$ asset",
+    "description": "Singular asset count shown in ZIP export summary.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "previewAssetCountPlural": {
+    "message": "$COUNT$ assets",
+    "description": "Plural asset count shown in ZIP export summary.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "5"
+      }
+    }
+  },
+  "previewToastZipSaved": {
+    "message": "ZIP saved · $SUMMARY$",
+    "description": "Toast notification after exporting a ZIP bundle without warnings.",
+    "placeholders": {
+      "summary": {
+        "content": "$1",
+        "example": "3 assets · 12.4 KB"
+      }
+    }
+  },
+  "previewToastZipSavedWithWarningSingle": {
+    "message": "ZIP saved ($SUMMARY$); $COUNT$ unsafe or remote reference removed",
+    "description": "Toast notification after exporting a ZIP bundle with 1 warning.",
+    "placeholders": {
+      "summary": {
+        "content": "$1",
+        "example": "3 assets · 12.4 KB"
+      },
+      "count": {
+        "content": "$2",
+        "example": "1"
+      }
+    }
+  },
+  "previewToastZipSavedWithWarningPlural": {
+    "message": "ZIP saved ($SUMMARY$); $COUNT$ unsafe or remote references removed",
+    "description": "Toast notification after exporting a ZIP bundle with multiple warnings.",
+    "placeholders": {
+      "summary": {
+        "content": "$1",
+        "example": "3 assets · 12.4 KB"
+      },
+      "count": {
+        "content": "$2",
+        "example": "4"
+      }
+    }
+  },
+  "previewToastExportFailed": {
+    "message": "Export failed: $MESSAGE$",
+    "description": "Toast notification when ZIP export throws an error.",
+    "placeholders": {
+      "message": {
+        "content": "$1",
+        "example": "snapshot HTML exceeds safety limit"
+      }
+    }
+  },
+  "previewToastLoadFailed": {
+    "message": "Could not load snapshot: $MESSAGE$",
+    "description": "Toast notification when the preview fails to load the snapshot.",
+    "placeholders": {
+      "message": {
+        "content": "$1",
+        "example": "Receiving end does not exist"
+      }
+    }
+  },
+  "errorCaptureElementLimit": {
+    "message": "Capture exceeds the $LIMIT$ element safety limit",
+    "description": "Error shown when a capture contains too many DOM elements.",
+    "placeholders": {
+      "limit": {
+        "content": "$1",
+        "example": "15,000"
+      }
+    }
+  },
+  "errorSvgDefinitionLimit": {
+    "message": "Referenced SVG definitions exceed the element safety limit",
+    "description": "Error shown when referenced SVG definitions contain too many nodes."
+  },
+  "errorCaptureSourceTextLimit": {
+    "message": "Capture source exceeds the text safety limit",
+    "description": "Error shown when the source markup exceeds the text character limit."
+  },
+  "errorCaptureOutputTextLimit": {
+    "message": "Capture output exceeds the text safety limit",
+    "description": "Error shown when the generated output exceeds the text character limit."
+  },
+  "errorNoSelectableElements": {
+    "message": "No selectable elements remain on the page.",
+    "description": "Error shown when no selectable elements are left after filtering."
+  },
+  "errorNoVisibleSelectableElements": {
+    "message": "No visible selectable elements remain on the page.",
+    "description": "Error shown when all selected elements were hidden and pruned."
+  },
+  "errorSnapshotByteLimit": {
+    "message": "Snapshot exceeds the $LIMIT$ MB safety limit",
+    "description": "Error shown when the serialized snapshot exceeds the maximum byte size.",
+    "placeholders": {
+      "limit": {
+        "content": "$1",
+        "example": "50"
+      }
+    }
+  },
+  "errorZipEntryLimit": {
+    "message": "ZIP exceeds the $LIMIT$ entry limit",
+    "description": "Error shown when a ZIP archive exceeds the ZIP32 entry limit.",
+    "placeholders": {
+      "limit": {
+        "content": "$1",
+        "example": "65,535"
+      }
+    }
+  },
+  "errorInvalidDataUrl": {
+    "message": "Invalid data URL",
+    "description": "Error shown when a malformed data URL cannot be decoded."
+  },
+  "errorEncodedDataUrlLimit": {
+    "message": "asset exceeds encoded data URL limit",
+    "description": "Error shown when an encoded data URL exceeds the size limit."
+  },
+  "errorDecodedDataUrlLimit": {
+    "message": "asset exceeds decoded data URL limit",
+    "description": "Error shown when a decoded data URL exceeds the size limit."
+  },
+  "errorInvalidDataUrlEscape": {
+    "message": "Invalid data URL escape",
+    "description": "Error shown when a percent-encoded data URL contains an invalid escape sequence."
+  },
+  "errorSnapshotHtmlLimit": {
+    "message": "snapshot HTML exceeds safety limit",
+    "description": "Error shown when the snapshot HTML exceeds the ZIP exporter limit."
+  },
+  "errorBundleAssetCountLimit": {
+    "message": "bundle exceeds $LIMIT$ asset limit",
+    "description": "Error shown when a ZIP bundle exceeds the maximum asset count.",
+    "placeholders": {
+      "limit": {
+        "content": "$1",
+        "example": "5,000"
+      }
+    }
+  },
+  "errorBundleSingleAssetSizeLimit": {
+    "message": "asset exceeds $LIMIT$ MB limit",
+    "description": "Error shown when a single asset exceeds the maximum allowed size.",
+    "placeholders": {
+      "limit": {
+        "content": "$1",
+        "example": "25"
+      }
+    }
+  },
+  "errorBundleTotalAssetSizeLimit": {
+    "message": "bundle exceeds $LIMIT$ MB asset limit",
+    "description": "Error shown when combined assets exceed the maximum total ZIP size.",
+    "placeholders": {
+      "limit": {
+        "content": "$1",
+        "example": "100"
+      }
+    }
+  }
+}

@@ -1,6 +1,14 @@
 (function (global) {
   "use strict";
 
+  const t = (key, substitutions, fallback = "") => {
+    if (global.ElementSnapshotI18n) return global.ElementSnapshotI18n.t(key, substitutions, fallback);
+    if (!fallback || substitutions === undefined || substitutions === null) return fallback;
+    const list = Array.isArray(substitutions) ? substitutions : [substitutions];
+    return fallback.replace(/\$(\d+)/g, (match, index) => (list[Number(index) - 1] === undefined ? match : String(list[Number(index) - 1])));
+  };
+  const formatNumber = (value) => (global.ElementSnapshotI18n ? global.ElementSnapshotI18n.formatNumber(value) : Number(value).toLocaleString());
+
   const encoder = new TextEncoder();
   const maxZipEntries = 65535;
   const mimeExtensions = {
@@ -49,7 +57,7 @@
     }
 
     add(name, value) {
-      if (this.entries.length >= maxZipEntries) throw new Error(`ZIP exceeds the ${maxZipEntries.toLocaleString()} entry limit`);
+      if (this.entries.length >= maxZipEntries) throw new Error(t("errorZipEntryLimit", [formatNumber(maxZipEntries)], "ZIP exceeds the $1 entry limit"));
       const data = typeof value === "string" ? encoder.encode(value) : value;
       this.entries.push({ name, data, crc: crc32(data) });
     }
@@ -104,27 +112,27 @@
 
   const decodeDataUrl = (url, maxBytes = Infinity) => {
     const match = /^data:([^,]*),([\s\S]*)$/i.exec(url);
-    if (!match) throw new Error("Invalid data URL");
+    if (!match) throw new Error(t("errorInvalidDataUrl", undefined, "Invalid data URL"));
     const parameters = match[1].split(";");
     const mime = (parameters[0] || "text/plain").toLowerCase();
     if (parameters.slice(1).some((value) => value.toLowerCase() === "base64")) {
-      if (match[2].length > Math.ceil(maxBytes / 3) * 4 + 1024) throw new Error("asset exceeds encoded data URL limit");
+      if (match[2].length > Math.ceil(maxBytes / 3) * 4 + 1024) throw new Error(t("errorEncodedDataUrlLimit", undefined, "asset exceeds encoded data URL limit"));
       const encoded = match[2].replace(/\s/g, "");
-      if (encoded.length > Math.ceil(maxBytes / 3) * 4 + 4) throw new Error("asset exceeds encoded data URL limit");
+      if (encoded.length > Math.ceil(maxBytes / 3) * 4 + 4) throw new Error(t("errorEncodedDataUrlLimit", undefined, "asset exceeds encoded data URL limit"));
       const binary = atob(encoded);
-      if (binary.length > maxBytes) throw new Error("asset exceeds decoded data URL limit");
+      if (binary.length > maxBytes) throw new Error(t("errorDecodedDataUrlLimit", undefined, "asset exceeds decoded data URL limit"));
       const bytes = new Uint8Array(binary.length);
       for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
       return { mime, bytes };
     }
-    if (match[2].length > maxBytes * 3) throw new Error("asset exceeds encoded data URL limit");
+    if (match[2].length > maxBytes * 3) throw new Error(t("errorEncodedDataUrlLimit", undefined, "asset exceeds encoded data URL limit"));
     const encoded = encoder.encode(match[2]);
     let length = 0;
     for (let index = 0; index < encoded.length; index += 1) {
-      if (length >= maxBytes) throw new Error("asset exceeds decoded data URL limit");
+      if (length >= maxBytes) throw new Error(t("errorDecodedDataUrlLimit", undefined, "asset exceeds decoded data URL limit"));
       if (encoded[index] === 37) {
         const hex = String.fromCharCode(encoded[index + 1], encoded[index + 2]);
-        if (!/^[a-f0-9]{2}$/i.test(hex)) throw new Error("Invalid data URL escape");
+        if (!/^[a-f0-9]{2}$/i.test(hex)) throw new Error(t("errorInvalidDataUrlEscape", undefined, "Invalid data URL escape"));
         encoded[length++] = parseInt(hex, 16);
         index += 2;
       } else encoded[length++] = encoded[index];
@@ -159,7 +167,7 @@
       maxHtmlBytes: 50 * 1024 * 1024,
       ...requested
     };
-    if (typeof html !== "string" || html.length > options.maxHtmlBytes) throw new Error("snapshot HTML exceeds safety limit");
+    if (typeof html !== "string" || html.length > options.maxHtmlBytes) throw new Error(t("errorSnapshotHtmlLimit", undefined, "snapshot HTML exceeds safety limit"));
     const documentCopy = new DOMParser().parseFromString(html, "text/html");
     const archive = new ZipArchive();
     const warnings = [];
@@ -188,9 +196,9 @@
     };
 
     const store = (bytes, mime, source) => {
-      if (assetCount >= options.maxAssetCount) throw new Error(`bundle exceeds ${options.maxAssetCount.toLocaleString()} asset limit`);
-      if (bytes.length > options.maxAssetBytes) throw new Error(`asset exceeds ${Math.round(options.maxAssetBytes / 1048576)} MB limit`);
-      if (totalAssetBytes + bytes.length > options.maxTotalBytes) throw new Error(`bundle exceeds ${Math.round(options.maxTotalBytes / 1048576)} MB asset limit`);
+      if (assetCount >= options.maxAssetCount) throw new Error(t("errorBundleAssetCountLimit", [formatNumber(options.maxAssetCount)], "bundle exceeds $1 asset limit"));
+      if (bytes.length > options.maxAssetBytes) throw new Error(t("errorBundleSingleAssetSizeLimit", [Math.round(options.maxAssetBytes / 1048576)], "asset exceeds $1 MB limit"));
+      if (totalAssetBytes + bytes.length > options.maxTotalBytes) throw new Error(t("errorBundleTotalAssetSizeLimit", [Math.round(options.maxTotalBytes / 1048576)], "bundle exceeds $1 MB asset limit"));
       assetCount += 1;
       totalAssetBytes += bytes.length;
       const name = assetName(assetCount, source, mime);
@@ -211,7 +219,7 @@
       if (!/^data:/i.test(raw)) return /^blob:/i.test(raw) ? "" : raw;
 
       try {
-        if (assetCount >= options.maxAssetCount) throw new Error(`bundle exceeds ${options.maxAssetCount.toLocaleString()} asset limit`);
+        if (assetCount >= options.maxAssetCount) throw new Error(t("errorBundleAssetCountLimit", [formatNumber(options.maxAssetCount)], "bundle exceeds $1 asset limit"));
         const { bytes, mime } = decodeDataUrl(raw, Math.min(options.maxAssetBytes, options.maxTotalBytes - totalAssetBytes));
         const local = store(bytes, mime, label || raw);
         localized.set(raw, local);
@@ -299,6 +307,21 @@
         }
         if (defs) svg.prepend(defs);
       };
+
+      // Extracted files cannot see the document's shared class rules, so inline them again.
+      const sharedStyles = new Map();
+      for (const style of queryAll("style")) {
+        for (const [, name, css] of style.textContent.matchAll(/^\.(e[\w-]*\d)\{(.*)\}$/gm)) sharedStyles.set(name, css);
+      }
+
+      // All SVGs first: definitions are cloned from other SVGs and must already carry their styles.
+      for (const node of svgs.flatMap((svg) => [svg, ...svg.querySelectorAll("*")])) {
+        for (const name of [...node.classList].filter((name) => sharedStyles.has(name))) {
+          node.setAttribute("style", sharedStyles.get(name) + (node.hasAttribute("style") ? ";" + node.getAttribute("style") : ""));
+          node.classList.remove(name);
+        }
+        if (node.getAttribute("class") === "") node.removeAttribute("class");
+      }
 
       for (let index = 0; index < svgs.length; index += 1) {
         const svg = svgs[index];
