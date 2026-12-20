@@ -31,14 +31,24 @@ a single standalone HTML file or a portable ZIP bundle.
 - Capture and hover sampling yield on an 8 ms work budget, with cancellation and
   early hidden-subtree pruning. Only exportable computed properties are retained.
 - Normal and `:hover` visual states captured as compact computed-style differences.
+- Compact output: repeated styles share a class when that saves space, box and
+  border longhands collapse into shorthands, colors are written as hex, and values the
+  export would produce anyway (SVG geometry already in attributes, `currentcolor`, a
+  page-wide `border-box` reset) are omitted.
+- Optional **Skip image & font data** mode for AI prompts keeps external image URLs,
+  element sizes, font-family names and small data URLs (up to 2,048 characters).
+  It skips font rules, canvas pixels, larger data URLs and SVG artwork or referenced
+  definitions over 8,192 characters.
 - Optional CSS/Web Animation recreation, including extracted keyframes and hover transitions.
 - Removal of scripts, event handlers, page stylesheets, hidden elements, comments,
   and duplicate responsive image sources.
 - Optional removal of classes, tracking `data-*` attributes, and IDs that are not
   referenced by the captured subtree.
-- Live values for form controls and a PNG fallback for readable canvas elements.
+- Live form values and lossless PNG snapshots of readable canvas elements.
+  Password inputs are blank by default. **Include passwords this time** puts their
+  values in plain text in the HTML and ZIP for a single capture.
 - Open shadow DOM and assigned slots flattened into portable, styled HTML.
-- Already loaded, readable images embedded as PNG without network requests,
+- Already loaded, readable images embedded as PNG or lossy WebP, whichever is smaller, without network requests,
   sharing the canvas pixel budget and reusing conversions for repeated images.
 - Gradient text fills, text strokes, variable fonts, vertical text, masks, and
   additional SVG presentation properties retained in the capture.
@@ -69,6 +79,7 @@ a single standalone HTML file or a portable ZIP bundle.
 
 - `content/select.js` controls page freezing, highlighting, selection, and cleanup.
 - `content/capture.js` clones the selected DOM, removes noise, and serializes styles.
+- `shared/i18n.js` and `_locales/<locale>/messages.json` provide browser-based WebExtension localization (currently English and German). To add another language, copy `_locales/en/messages.json` to `_locales/<locale>/messages.json` and translate its `message` values; `npm test` validates key and placeholder parity across all locales.
 - `shared/quadtokens.js` contains the reusable input-token estimator.
 - `preview/export.js` handles asset localization and ZIP creation.
 - `preview/preview.js` controls the preview and export interface.
@@ -96,13 +107,21 @@ The preview opens in a new tab. Copy the source, save the standalone HTML, or
 export a ZIP bundle. Press **Esc** during selection to restore the page without
 taking a snapshot.
 
+Check the source before sharing it. Other form values, visible text and URLs can
+contain private information, even with image and font data skipped.
+
 ZIP export extracts embedded `data:` assets and inline SVG. Remote HTTP(S)
 references are removed rather than fetched, so the add-on never transmits page URLs
 or captured website content.
 
-Capture and export processing stays inside Firefox. The add-on is disabled in
-private windows and keeps each pending snapshot only in background-page memory
-until the preview consumes it. Saved snapshots include an inert-content policy that
+To use Element Snapshot in private windows, open `about:addons`, select
+**Element Snapshot** and allow it to run in private windows. The preview opens
+in the same window as the source page. Capture preferences are shared between
+windows. Files you save and text you copy can outlast the private session.
+
+Capture and export processing stays inside Firefox. Each pending snapshot is kept
+in memory until its own preview tab reads it or closes. Saved snapshots include
+an inert-content policy that
 blocks scripts, frames, objects, forms, and non-embedded network resources. The
 add-on performs no background collection or transmission.
 
@@ -137,7 +156,7 @@ npm run build
 ```
 
 The build reads the version from `manifest.json` and creates
-`dist/element-snapshot-<version>.xpi`. Only `LICENSE`, the manifest, and runtime
+`dist/element-snapshot-<version>.xpi`. Only `LICENSE`, the manifest, `_locales/`, and runtime
 files from `background.js`, `content/`, `popup/`, `preview/`, and `shared/` are
 included. Repository-only promotional screenshots in `assets/` are excluded.
 
@@ -158,6 +177,9 @@ XPI to be submitted to Mozilla Add-ons for signing.
   service worker, which could otherwise turn cache reads into network requests.
   Loaded `<img>` pixels can be embedded only when readable and within the shared
   pixel/text limits; images without CORS permission may still be missing.
+- Without the original font, text can change width. The exporter keeps tightly
+  fitted single-line labels together, but longer paragraphs may wrap differently.
+- Scrollable panels start at the top when the exported document opens.
 - Inline SVG extraction intentionally converts each top-level SVG to an `<img>`;
   leave that option disabled if the SVG needs DOM interaction.
 - Canvas, WebGL, video-driven, and script-generated animations that do not expose

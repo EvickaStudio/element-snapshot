@@ -1,6 +1,14 @@
 (function (global) {
   "use strict";
 
+  const t = (key, substitutions, fallback = "") => {
+    if (global.ElementSnapshotI18n) return global.ElementSnapshotI18n.t(key, substitutions, fallback);
+    if (!fallback || substitutions === undefined || substitutions === null) return fallback;
+    const list = Array.isArray(substitutions) ? substitutions : [substitutions];
+    return fallback.replace(/\$(\d+)/g, (match, index) => (list[Number(index) - 1] === undefined ? match : String(list[Number(index) - 1])));
+  };
+  const formatNumber = (value) => (global.ElementSnapshotI18n ? global.ElementSnapshotI18n.formatNumber(value) : Number(value).toLocaleString());
+
   const skippedTags = new Set(["SCRIPT", "NOSCRIPT", "STYLE", "LINK", "META", "BASE", "IFRAME", "OBJECT", "EMBED"]);
   const urlAttributes = ["src", "href", "poster", "action", "formaction", "cite", "data", "xlink:href"];
   const maxCaptureNodes = 20000;
@@ -33,8 +41,81 @@
     ["writing-mode", "vertical-rl"], ["text-orientation", "upright"], ["font-variation-settings", '"wght" 541'],
     ["-webkit-text-fill-color", "rgb(1, 2, 3)"], ["-webkit-text-stroke-color", "rgb(4, 5, 6)"], ["-webkit-text-stroke-width", "2px"],
     ["fill", "rgb(4, 5, 6)"], ["fill-opacity", "0.42"], ["fill-rule", "evenodd"],
-    ["stroke", "rgb(7, 8, 9)"], ["stroke-width", "3px"]
+    ["stroke", "rgb(7, 8, 9)"], ["stroke-width", "3px"], ["stroke-opacity", "0.42"], ["stroke-linecap", "square"],
+    ["stroke-linejoin", "bevel"], ["stroke-miterlimit", "7"], ["stroke-dasharray", "3px"], ["stroke-dashoffset", "3px"],
+    ["paint-order", "stroke"], ["clip-rule", "evenodd"], ["text-anchor", "middle"], ["pointer-events", "none"],
+    ["font-kerning", "none"], ["font-variant-caps", "small-caps"], ["font-variant-ligatures", "none"],
+    ["font-variant-numeric", "tabular-nums"], ["font-feature-settings", '"smcp"'], ["font-optical-sizing", "none"],
+    ["text-shadow", "rgb(1, 2, 3) 1px 1px 1px"], ["text-align-last", "right"], ["text-underline-offset", "3px"],
+    ["hyphens", "none"], ["list-style-type", "square"], ["list-style-position", "inside"], ["border-collapse", "collapse"],
+    ["border-spacing", "3px"], ["caption-side", "bottom"], ["empty-cells", "hide"], ["color-scheme", "dark"], ["accent-color", "rgb(1, 2, 3)"]
   ]);
+  // Native controls can have a fixed border color instead of currentColor.
+  const currentColorDefault = /^(border-(top|right|bottom|left)-color|outline-color|text-decoration-color|column-rule-color)$/;
+  const currentColorInherited = new Set(["-webkit-text-fill-color", "-webkit-text-stroke-color"]);
+  const svgGeometry = new Set(["d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height"]);
+  const maxInlineAssetCharacters = 2048;
+  const maxInlineSvgCharacters = 8192;
+  const sides = ["top", "right", "bottom", "left"];
+  const boxShorthands = [
+    ["margin", sides.map((side) => `margin-${side}`)],
+    ["padding", sides.map((side) => `padding-${side}`)],
+    ["inset", sides],
+    ["border-radius", ["top-left", "top-right", "bottom-right", "bottom-left"].map((corner) => `border-${corner}-radius`)],
+    ["border-width", sides.map((side) => `border-${side}-width`)],
+    ["border-style", sides.map((side) => `border-${side}-style`)],
+    ["border-color", sides.map((side) => `border-${side}-color`)]
+  ];
+
+  const compactColors = (property, value) => {
+    if (!value.includes("rgb") || property === "content" || value.includes("url(") || value.includes('"')) return value;
+    return value.replace(/rgba\(0, 0, 0, 0\)/g, "transparent")
+      .replace(/rgb\((\d+), (\d+), (\d+)\)/g, (_, red, green, blue) => {
+        const hex = [red, green, blue].map((channel) => Number(channel).toString(16).padStart(2, "0")).join("");
+        return "#" + hex.replace(/^(.)\1(.)\2(.)\3$/, "$1$2$3");
+      });
+  };
+
+  const boxValue = ([top, right, bottom, left]) => {
+    return (left !== right ? [top, right, bottom, left] : bottom !== top ? [top, right, bottom] : right !== top ? [top, right] : [top]).join(" ");
+  };
+
+  // Omitted longhands equal the baseline, except border colors, which are omitted when they equal currentcolor.
+  const shorthandCss = (declarations, baseline) => {
+    const rowGap = declarations.get("row-gap");
+    const columnGap = declarations.get("column-gap");
+    if (rowGap && columnGap) {
+      declarations.delete("row-gap");
+      declarations.delete("column-gap");
+      declarations.set("gap", rowGap === columnGap ? rowGap : `${rowGap} ${columnGap}`);
+    }
+    const borderParts = (side) => ["width", "style", "color"].map((part) => `border-${side}-${part}`);
+    const borders = sides.map((side) => {
+      const [width, style, color] = borderParts(side).map((property) => declarations.get(property));
+      return width && style ? [width, style, color].filter(Boolean).join(" ") : null;
+    });
+    const sameBorder = borders.every((border) => border && border === borders[0]);
+    sides.forEach((side, index) => {
+      if (!borders[index]) return;
+      borderParts(side).forEach((property) => declarations.delete(property));
+      declarations.set(sameBorder ? "border" : `border-${side}`, borders[index]);
+    });
+    for (const [shorthand, longhands] of boxShorthands) {
+      // Filling a longhand of a side already written as border-<side> would override it.
+      if (borders.some(Boolean) && /^border-(width|style|color)$/.test(shorthand)) continue;
+      const present = longhands.filter((property) => declarations.has(property));
+      if (!present.length) continue;
+      const values = longhands.map((property) => declarations.get(property) ?? (shorthand === "border-color" ? "currentcolor" : baseline.get(property)));
+      if (shorthand === "border-radius" && values.some((value) => value.includes(" "))) continue;
+      const short = `${shorthand}:${boxValue(values)};`;
+      if (short.length >= present.reduce((total, property) => total + property.length + declarations.get(property).length + 2, 0)) continue;
+      longhands.forEach((property) => declarations.delete(property));
+      declarations.set(shorthand, boxValue(values));
+    }
+    let css = "";
+    for (const [property, value] of declarations) css += `${property}:${value};`;
+    return css;
+  };
 
   const parseFontFamilies = (value) => {
     return (value.match(/"[^"]*"|'[^']*'|[^,]+/g) || [])
@@ -84,14 +165,20 @@
     const inheritanceCache = new Map();
     const propertyCache = new Map();
     const imageSources = new Map();
+    const reservedClasses = new Set();
+    const pathStyle = outputDocument.createElement("div").style;
+    const textRange = document.fonts.size ? document.createRange() : null;
     const emptyPseudo = new Map([["content", "none"]]);
     const usedFontFamilies = new Set();
     const styleRoots = new Set([document]);
+    let borderBoxReset = false;
     let deadline = performance.now() + 8;
     const yieldIfNeeded = () => {
       signal?.throwIfAborted();
       if (performance.now() < deadline) return null;
-      return new Promise((resolve) => setTimeout(resolve, 0)).then(() => {
+      const pause = global.scheduler?.postTask(() => {}, { priority: "background" })
+        ?? new Promise((resolve) => setTimeout(resolve, 0));
+      return pause.then(() => {
         signal?.throwIfAborted();
         deadline = performance.now() + 8;
       });
@@ -114,7 +201,7 @@
         if (source.matches("picture > source")) continue;
         const computed = getComputedStyle(source);
         if (options.removeHidden && computed.display === "none") continue;
-        if (++count > maxCaptureNodes) throw new Error(`Capture exceeds the ${maxCaptureNodes.toLocaleString()} element safety limit`);
+        if (++count > maxCaptureNodes) throw new Error(t("errorCaptureElementLimit", [formatNumber(maxCaptureNodes)], "Capture exceeds the $1 element safety limit"));
         styleRoots.add(source.getRootNode());
         const pair = { source, computed, parent: frame.parent };
         yield pair;
@@ -122,8 +209,12 @@
       }
     }
 
+    // Tiny data URLs are usually icons worth keeping; larger ones are photos, textures, and fonts.
+    const omitted = (value) => options.omitAssetData && value?.length > maxInlineAssetCharacters && /^\s*data:/i.test(value);
+
     const absolutizeCss = (value, baseUrl = document.baseURI) => {
       return value.replace(/url\((['"]?)(.*?)\1\)/gi, (match, quote, url) => {
+        if (omitted(url)) return "none";
         if (!url || /^(data:|blob:|#)/i.test(url)) return match;
         try {
           const absolute = new URL(url, baseUrl);
@@ -136,10 +227,12 @@
     };
 
     const rememberFonts = (value) => {
+      if (options.omitAssetData) return;
       parseFontFamilies(value).forEach((family) => usedFontFamilies.add(family));
     };
 
     const usedFontFaceCss = async () => {
+      if (options.omitAssetData) return "";
       const output = [];
       const seenSheets = new WeakSet();
       const seenRules = new Set();
@@ -177,7 +270,7 @@
         for (const styleSheet of root.styleSheets || []) visitSheet(styleSheet);
         for (const styleSheet of root.adoptedStyleSheets || []) visitSheet(styleSheet);
       }
-      const css = output.join("");
+      const css = output.join("\n");
       // A page service worker could turn even a cache-only request into a network fetch.
       if (!css || global.navigator.serviceWorker?.controller) return css;
       const embedded = new Map();
@@ -233,6 +326,7 @@
     const copyState = (source, clone) => {
       if (source instanceof HTMLInputElement) {
         if (["checkbox", "radio"].includes(source.type)) clone.toggleAttribute("checked", source.checked);
+        else if (source.type === "password" && options.includePasswords !== true) clone.removeAttribute("value");
         else clone.setAttribute("value", source.value);
       } else if (source instanceof HTMLTextAreaElement) {
         clone.textContent = source.value;
@@ -320,20 +414,48 @@
       return false;
     };
 
-    const minimalStyle = (source, pseudo = null, computed = null, parentComputed = null) => {
-      const actual = styleMap(computed || getComputedStyle(source, pseudo), source);
+    // A wider fallback font can split a single label inside its frozen dimensions.
+    const isTightLabel = (source, actual) => {
+      if (!textRange || !(source instanceof HTMLElement) || source.childNodes.length !== 1 || source.firstChild.nodeType !== Node.TEXT_NODE
+        || actual.get("text-wrap-mode") !== "wrap" || actual.get("display") === "inline") return false;
+      textRange.selectNodeContents(source.firstChild);
+      const rects = textRange.getClientRects();
+      if (rects.length !== 1) return false;
+      const available = source.clientWidth - parseFloat(actual.get("padding-left")) - parseFloat(actual.get("padding-right"));
+      return available > 0 && rects[0].width >= available * 0.9;
+    };
+
+    const minimalStyle = (source, pseudo, actual, parentComputed) => {
       const baseline = baselineStyle(source, pseudo);
       const inherited = pseudo ? inheritanceProbes : inheritedByDefault(source);
-      let css = "";
+      const color = actual.get("color");
+      const declarations = new Map();
       for (const [property, value] of actual) {
-        if (parentComputed && inherited.has(property)) {
+        if (currentColorDefault.test(property)) {
+          if (baseline.get(property) === baseline.get("color") && value === color) continue;
+        } else if (currentColorInherited.has(property) && value === color
+          && (!parentComputed || parentComputed.getPropertyValue(property) === parentComputed.getPropertyValue("color"))) {
+          continue;
+        } else if (parentComputed && inherited.has(property)) {
           if (value === parentComputed.getPropertyValue(property)) continue;
-        } else if (value === baseline.get(property)) continue;
+        } else if (property === "min-width" || property === "min-height") {
+          // A flex or grid item's auto minimum can be larger than an explicit zero.
+          if (value === "auto" || (value === baseline.get(property) && !/flex|grid/.test(parentComputed?.display))) continue;
+        } else if (value === (property === "box-sizing" && borderBoxReset ? "border-box" : baseline.get(property))) continue;
+        if (!pseudo && svgGeometry.has(property) && source.namespaceURI === "http://www.w3.org/2000/svg" && source.localName !== "svg" && source.hasAttribute(property)) {
+          const attribute = source.getAttribute(property);
+          if (property === "d") {
+            pathStyle.removeProperty("d");
+            pathStyle.setProperty("d", `path("${attribute}")`);
+            if (value === pathStyle.getPropertyValue("d")) continue;
+          } else if (value === attribute || value === `${attribute}px`) continue;
+        }
         if (source.namespaceURI === "http://www.w3.org/1999/xhtml" && htmlSvgOnlyStyle.test(property)) continue;
         if (propertyIsIrrelevant(property, actual)) continue;
-        css += `${property}:${absolutizeCss(value)};`;
+        declarations.set(property, value === "0px" ? "0" : compactColors(property, absolutizeCss(value)));
       }
-      return css;
+      if (!pseudo && isTightLabel(source, actual)) declarations.set("text-wrap-mode", "nowrap");
+      return shorthandCss(declarations, baseline);
     };
 
     const transitionStyle = (computed, captured) => {
@@ -396,7 +518,7 @@
           if (declarations) keyframes += `${Math.max(0, Math.min(100, offset * 100))}%{${declarations}}`;
         }
         if (!keyframes) return;
-        css += `@keyframes ${name}{${keyframes}}`;
+        css += `@keyframes ${name}{${keyframes}}\n`;
         names.push(name);
         durations.push(cssTime(computedTiming.duration ?? timing.duration));
         delays.push(cssTime(timing.delay));
@@ -410,17 +532,17 @@
         copied.removeAttribute("data-es-motion-id");
         return "";
       }
-      css += `[data-es-motion-id="${id}"]{animation-name:${names.join(",")};animation-duration:${durations.join(",")};animation-delay:${delays.join(",")};animation-timing-function:${easings.join(",")};animation-iteration-count:${iterations.join(",")};animation-direction:${directions.join(",")};animation-fill-mode:${fills.join(",")};animation-play-state:running}`;
+      css += `[data-es-motion-id="${id}"]{animation-name:${names.join(",")};animation-duration:${durations.join(",")};animation-delay:${delays.join(",")};animation-timing-function:${easings.join(",")};animation-iteration-count:${iterations.join(",")};animation-direction:${directions.join(",")};animation-fill-mode:${fills.join(",")};animation-play-state:running}\n`;
       return css;
     };
 
     const stateDifference = (source, previous, computed) => {
       let css = "";
       for (const [property, value] of previous) {
-        if (value === computed.getPropertyValue(property)) continue;
+        if (value === (computed instanceof Map ? computed.get(property) : computed.getPropertyValue(property))) continue;
         if (ignoredStyles.has(property) || logicalStyle.test(property) || propertyIsIrrelevant(property, previous)) continue;
         if (source.namespaceURI === "http://www.w3.org/1999/xhtml" && htmlSvgOnlyStyle.test(property)) continue;
-        css += `${property}:${absolutizeCss(value)}!important;`;
+        css += `${property}:${compactColors(property, absolutizeCss(value))}!important;`;
       }
       return css;
     };
@@ -429,12 +551,16 @@
       for (const attribute of [...clone.attributes]) {
         const name = attribute.name.toLowerCase();
         if (name.startsWith("on") || name === "srcdoc" || name === "nonce" || name === marker) clone.removeAttribute(attribute.name);
+        if (source instanceof SVGElement && isUnsafeUrl(attribute.value, name, source)) clone.removeAttribute(attribute.name);
         if (options.stripPageMetadata && (name === "class" || name.startsWith("data-") || name === "integrity")) clone.removeAttribute(attribute.name);
+      }
+      if (clone.hasAttribute("class")) {
+        for (const name of clone.classList) reservedClasses.add(name);
       }
 
       for (const attribute of urlAttributes) {
         const value = source.getAttribute(attribute);
-        if (isUnsafeUrl(value, attribute, source)) clone.removeAttribute(attribute);
+        if (isUnsafeUrl(value, attribute, source) || omitted(value)) clone.removeAttribute(attribute);
         else if (value) clone.setAttribute(attribute, absoluteUrl(value));
       }
 
@@ -443,13 +569,13 @@
         if (bestSource && !imageSources.has(bestSource)) {
           let captured = absoluteUrl(bestSource);
           const pixels = source.naturalWidth * source.naturalHeight;
-          if (!/^data:/i.test(captured) && source.complete && pixels > 0 && captureBudget.canvasPixels + pixels <= maxCanvasPixels) {
+          if (!options.omitAssetData && !/^data:/i.test(captured) && source.complete && pixels > 0 && captureBudget.canvasPixels + pixels <= maxCanvasPixels) {
             const canvas = outputDocument.createElement("canvas");
             canvas.width = source.naturalWidth;
             canvas.height = source.naturalHeight;
             try {
               canvas.getContext("2d").drawImage(source, 0, 0);
-              captured = canvas.toDataURL("image/png");
+              captured = canvasDataUrl(canvas);
               captureBudget.canvasPixels += pixels;
               captureBudget.sourceCharacters += captured.length;
             } catch (_) {
@@ -458,7 +584,8 @@
           }
           imageSources.set(bestSource, captured);
         }
-        if (bestSource) clone.setAttribute("src", imageSources.get(bestSource));
+        if (omitted(imageSources.get(bestSource)) || isUnsafeUrl(bestSource, "src", source)) clone.removeAttribute("src");
+        else if (bestSource) clone.setAttribute("src", imageSources.get(bestSource));
         clone.removeAttribute("srcset");
         clone.removeAttribute("sizes");
         clone.removeAttribute("loading");
@@ -468,7 +595,8 @@
     const pseudoRule = (source, selector, pseudo, computed, parentComputed) => {
       if (!computed.content || ["none", "normal"].includes(computed.content)) return "";
       rememberFonts(computed.fontFamily);
-      return `${selector}${pseudo}{${minimalStyle(source, pseudo, computed, parentComputed)}}`;
+      const css = minimalStyle(source, pseudo, styleMap(computed, source), parentComputed);
+      return css ? `${selector}${pseudo}{${css}}` : "";
     };
 
     const describe = (element) => {
@@ -483,8 +611,15 @@
       return parts.join(" > ");
     };
 
+    // Lossless PNG bloats photos several times over; lossy WebP wins there, PNG still wins for flat icons.
+    const canvasDataUrl = (canvas) => {
+      const png = canvas.toDataURL("image/png");
+      const webp = canvas.toDataURL("image/webp", 0.9);
+      return webp.length < png.length ? webp : png;
+    };
+
     const createClone = (source, captureBudget) => {
-      if (source instanceof HTMLCanvasElement) {
+      if (source instanceof HTMLCanvasElement && !options.omitAssetData) {
         try {
           const pixels = source.width * source.height;
           if (pixels > maxCanvasPixels || captureBudget.canvasPixels + pixels > maxCanvasPixels) return outputDocument.importNode(source, false);
@@ -493,7 +628,10 @@
           image.src = source.toDataURL("image/png");
           image.alt = source.getAttribute("aria-label") || "Captured canvas";
           return image;
-        } catch (_) {}
+        } catch (error) {
+          if (error.name !== "SecurityError") throw error;
+          // A tainted canvas can only be preserved as an empty element.
+        }
       }
       return outputDocument.importNode(source, false);
     };
@@ -517,6 +655,42 @@
       }
     };
 
+    // Large inline SVGs are illustrations: like images, their payload is dropped but their box stays.
+    const omitLargeSvgs = (container) => {
+      for (const svg of container.querySelectorAll("svg")) {
+        if (svg.parentElement?.closest("svg")) continue;
+        const size = svg.outerHTML.length;
+        if (size > maxInlineSvgCharacters) svg.replaceChildren(outputDocument.createComment(` ${Math.round(size / 1024)} KB vector artwork omitted `));
+      }
+    };
+
+    // Share a style only when the rule and class names cost less than the repeated declarations.
+    const shareRepeatedStyles = (container, prefix) => {
+      const nodes = [...container.querySelectorAll("[style]")];
+      const counts = new Map();
+      for (const node of nodes) counts.set(node.getAttribute("style"), (counts.get(node.getAttribute("style")) || 0) + 1);
+      const classes = new Map();
+      let nextClass = 0;
+      let css = "";
+      for (const node of nodes) {
+        const style = node.getAttribute("style");
+        const count = counts.get(style);
+        if (count < 2) continue;
+        if (!classes.has(style)) {
+          let name = `e${prefix}${nextClass}`;
+          while (reservedClasses.has(name)) name = `e${prefix}${++nextClass}`;
+          const rule = `.${name}{${style}}\n`;
+          if (rule.length + count * name.length >= count * style.length) continue;
+          classes.set(style, name);
+          nextClass++;
+          css += rule;
+        }
+        node.classList.add(classes.get(style));
+        node.removeAttribute("style");
+      }
+      return css;
+    };
+
     const findElementByIdDeep = (id) => {
       for (const root of styleRoots) {
         const match = root.getElementById?.(id);
@@ -537,24 +711,12 @@
       return ids;
     };
 
-    const sanitizeSvgDefinition = (definition) => {
-      definition.querySelectorAll("script,noscript,iframe,object,embed").forEach((node) => node.remove());
-      for (const node of [definition, ...definition.querySelectorAll("*")]) {
-        for (const attribute of [...node.attributes]) {
-          const name = attribute.name.toLowerCase();
-          if (name.startsWith("on") || name === "srcdoc" || isUnsafeUrl(attribute.value, name, node)) {
-            node.removeAttribute(attribute.name);
-          }
-        }
-      }
-    };
-
     const cloneSvgDefinition = async (source, captureBudget) => {
       const chargeElement = (element) => {
         captureBudget.svgDefinitionNodes += 1;
-        if (captureBudget.svgDefinitionNodes > maxSvgDefinitionNodes) throw new Error("Referenced SVG definitions exceed the element safety limit");
+        if (captureBudget.svgDefinitionNodes > maxSvgDefinitionNodes) throw new Error(t("errorSvgDefinitionLimit", undefined, "Referenced SVG definitions exceed the element safety limit"));
         for (const attribute of element.attributes) captureBudget.sourceCharacters += attribute.name.length + attribute.value.length;
-        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
+        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error(t("errorCaptureSourceTextLimit", undefined, "Capture source exceeds the text safety limit"));
       };
       chargeElement(source);
       const definition = outputDocument.importNode(source, false);
@@ -562,15 +724,18 @@
       for (let index = 0; index < queue.length; index += 1) {
         const pair = queue[index];
         const computed = getComputedStyle(pair.source);
+        copyState(pair.source, pair.clone);
+        cleanAttributes(pair.source, pair.clone, captureBudget);
         rememberFonts(computed.fontFamily);
-        const css = minimalStyle(pair.source, null, computed, pair.parentComputed);
+        const css = minimalStyle(pair.source, null, styleMap(computed, pair.source), pair.parentComputed);
         captureBudget.sourceCharacters += css.length;
-        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
-        pair.clone.setAttribute("style", css);
+        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error(t("errorCaptureSourceTextLimit", undefined, "Capture source exceeds the text safety limit"));
+        if (css) pair.clone.setAttribute("style", css.slice(0, -1));
+        else pair.clone.removeAttribute("style");
         for (const child of pair.source.childNodes) {
           if (child.nodeType === Node.TEXT_NODE) {
             captureBudget.sourceCharacters += child.data.length;
-            if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
+            if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error(t("errorCaptureSourceTextLimit", undefined, "Capture source exceeds the text safety limit"));
             pair.clone.append(child.cloneNode());
           } else if (child instanceof Element && !skippedTags.has(child.localName.toUpperCase())) {
             chargeElement(child);
@@ -602,9 +767,9 @@
         copiedIds.add(id);
         if (presentIds.has(id)) continue;
         const source = findElementByIdDeep(id);
-        if (!source || source.namespaceURI !== "http://www.w3.org/2000/svg") continue;
+        if (!source || source.namespaceURI !== "http://www.w3.org/2000/svg" || skippedTags.has(source.localName.toUpperCase())) continue;
         const definition = await cloneSvgDefinition(source, captureBudget);
-        sanitizeSvgDefinition(definition);
+        if (options.omitAssetData && definition.outerHTML.length > maxInlineSvgCharacters) continue;
         definitions.push(definition);
         for (const node of [definition, ...definition.querySelectorAll("*")]) {
           if (node.id) presentIds.add(node.id);
@@ -678,9 +843,15 @@
       await baselineReady;
       signal?.throwIfAborted();
       baselineDocument = baselineFrame.contentDocument;
+      // A page-wide `*{box-sizing:border-box}` reset becomes one output rule instead of a declaration on nearly every element.
+      const probe = document.createElement("div");
+      probe.setAttribute(marker, "");
+      (document.body || document.documentElement).append(probe);
+      borderBoxReset = getComputedStyle(probe).boxSizing === "border-box";
+      probe.remove();
       const captureIdPrefix = String(settings.idPrefix || "").replace(/[^a-z0-9_-]/gi, "");
       const elements = normalizedSelections(selection);
-      if (!elements.length) throw new Error("No selectable elements remain on the page.");
+      if (!elements.length) throw new Error(t("errorNoSelectableElements", undefined, "No selectable elements remain on the page."));
       const captureBudget = { canvasPixels: 0, sourceCharacters: 0, svgDefinitionNodes: 0 };
       const clones = [];
       const copiedElements = new WeakMap();
@@ -695,13 +866,13 @@
         if (!computed) {
           captureBudget.sourceCharacters += source.data.length;
           outputCharacters += source.data.length;
-          if (captureBudget.sourceCharacters > maxSnapshotCharacters || outputCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
+          if (captureBudget.sourceCharacters > maxSnapshotCharacters || outputCharacters > maxSnapshotCharacters) throw new Error(t("errorCaptureSourceTextLimit", undefined, "Capture source exceeds the text safety limit"));
           parent.clone.append(outputDocument.createTextNode(source.data));
           continue;
         }
         for (const attribute of source.attributes) captureBudget.sourceCharacters += attribute.name.length + attribute.value.length;
         if (source instanceof HTMLTextAreaElement || source instanceof HTMLInputElement) captureBudget.sourceCharacters += source.value.length;
-        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
+        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error(t("errorCaptureSourceTextLimit", undefined, "Capture source exceeds the text safety limit"));
         const copied = createClone(source, captureBudget);
         pair.clone = copied;
         copiedElements.set(source, copied);
@@ -711,9 +882,10 @@
         rememberFonts(computed.fontFamily);
         copyState(source, copied);
         cleanAttributes(source, copied, captureBudget);
-        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error("Capture source exceeds the text safety limit");
-        const css = minimalStyle(source, null, computed, parentComputed) + transitionStyle(computed, settings.transitionState?.get(source));
-        if (css) copied.setAttribute("style", css);
+        if (captureBudget.sourceCharacters > maxSnapshotCharacters) throw new Error(t("errorCaptureSourceTextLimit", undefined, "Capture source exceeds the text safety limit"));
+        const actual = styleMap(computed, source);
+        const css = minimalStyle(source, null, actual, parentComputed) + transitionStyle(computed, settings.transitionState?.get(source));
+        if (css) copied.setAttribute("style", css.slice(0, -1));
         else copied.removeAttribute("style");
         for (const attribute of copied.attributes) outputCharacters += attribute.name.length + attribute.value.length;
         if (source instanceof HTMLTextAreaElement) outputCharacters += source.value.length;
@@ -727,36 +899,39 @@
           const trigger = copiedElements.get(hovered.root) || copied;
           if (!trigger.hasAttribute("data-es-hover-id")) trigger.setAttribute("data-es-hover-id", id);
           const triggerSelector = `[data-es-hover-id="${trigger.getAttribute("data-es-hover-id")}"]:hover`;
-          hoverCss += `${triggerSelector}${trigger === copied ? "" : ` ${selector}`}${pseudo}{${difference}}`;
+          hoverCss += `${triggerSelector}${trigger === copied ? "" : ` ${selector}`}${pseudo}{${difference}}\n`;
         };
-        if (hovered) addHoverRule(stateDifference(source, hovered.values, computed));
+        if (hovered) addHoverRule(stateDifference(source, hovered.values, actual));
         if (options.capturePseudo) {
           for (const pseudo of ["::before", "::after"]) {
             const style = getComputedStyle(source, pseudo);
             const rule = pseudoRule(source, selector, pseudo, style, computed);
-            if (rule) { copied.setAttribute("data-es-id", id); pseudoCss += rule; }
+            if (rule) { copied.setAttribute("data-es-id", id); pseudoCss += `${rule}\n`; }
             if (hovered) addHoverRule(stateDifference(source, hovered.pseudos?.get(pseudo) || emptyPseudo, style), pseudo);
           }
         }
         hoverState.delete(source);
         motionCss += serializeAnimations(source, copied, nodeCount, captureIdPrefix);
-        if (outputCharacters + pseudoCss.length + hoverCss.length + motionCss.length > maxSnapshotCharacters) throw new Error("Capture output exceeds the text safety limit");
+        if (outputCharacters + pseudoCss.length + hoverCss.length + motionCss.length > maxSnapshotCharacters) throw new Error(t("errorCaptureOutputTextLimit", undefined, "Capture output exceeds the text safety limit"));
         nodeCount += 1;
         const pause = yieldIfNeeded();
         if (pause) { onProgress(nodeCount); await pause; }
       }
 
-      if (!clones.length) throw new Error("No visible selectable elements remain on the page.");
+      if (!clones.length) throw new Error(t("errorNoVisibleSelectableElements", undefined, "No visible selectable elements remain on the page."));
       const outputContainer = outputDocument.createElement("div");
       clones.forEach((copied) => outputContainer.append(copied));
+      if (options.omitAssetData) omitLargeSvgs(outputContainer);
       if (options.stripPageMetadata) removeUnusedIds(outputContainer, pseudoCss + hoverCss + motionCss);
 
       const rects = elements.map((element) => element.getBoundingClientRect());
       const capturesWholePage = elements.length === 1 && elements[0] === document.body;
       const language = escapeHtmlAttribute(document.documentElement.lang || "en");
       const svgDefinitions = await referencedSvgDefinitions(outputContainer, captureBudget, pseudoCss + hoverCss + motionCss);
+      // After the ID and SVG reference scans above, which read url(#…) from style attributes.
+      const sharedCss = shareRepeatedStyles(outputContainer, captureIdPrefix);
       const fontFaceCss = await usedFontFaceCss();
-      if (outputCharacters + pseudoCss.length + hoverCss.length + motionCss.length + svgDefinitions.length + fontFaceCss.length > maxSnapshotCharacters) throw new Error("Capture output exceeds the text safety limit");
+      if (outputCharacters + pseudoCss.length + hoverCss.length + motionCss.length + svgDefinitions.length + fontFaceCss.length > maxSnapshotCharacters) throw new Error(t("errorCaptureOutputTextLimit", undefined, "Capture output exceeds the text safety limit"));
       const rootComputed = getComputedStyle(document.documentElement);
       const rootBackground = capturesWholePage
         ? `background-color:${rootComputed.backgroundColor};background-image:${absolutizeCss(rootComputed.backgroundImage)};background-position:${rootComputed.backgroundPosition};background-repeat:${rootComputed.backgroundRepeat};background-size:${rootComputed.backgroundSize};`
@@ -766,11 +941,11 @@
         ? clones[0].outerHTML.replace(/<\/body>$/i, `${svgDefinitions}</body>`)
         : `<body>${clones.map((copied) => copied.outerHTML).join("\n")}${svgDefinitions}</body>`;
       const motionReset = options.captureAnimations ? "" : "animation-play-state:paused!important;transition:none!important";
-      const capturedCss = safeStyleSheet(`${fontFaceCss}html,body{margin:0;min-height:100%;background:transparent}body{overflow:auto}*,*::before,*::after{${motionReset}}${pseudoCss}${hoverCss}${motionCss}`);
+      const capturedCss = safeStyleSheet(`${fontFaceCss && `${fontFaceCss}\n`}html,body{margin:0;min-height:100%;background:transparent}\nbody{overflow:auto}\n*,*::before,*::after{${borderBoxReset ? "box-sizing:border-box;" : ""}${motionReset}}\n${sharedCss}${pseudoCss}${hoverCss}${motionCss}`);
       const inertContentPolicy = "default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'; form-action 'none'";
       const html = `<!doctype html>\n<html lang="${language}"${safeRootBackground ? ` style="${safeRootBackground}"` : ""}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${inertContentPolicy}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Element snapshot</title><style>${capturedCss}</style></head>${bodyMarkup}</html>`;
       const byteCount = new Blob([html]).size;
-      if (byteCount > maxSnapshotBytes) throw new Error(`Snapshot exceeds the ${Math.round(maxSnapshotBytes / 1048576)} MB safety limit`);
+      if (byteCount > maxSnapshotBytes) throw new Error(t("errorSnapshotByteLimit", [Math.round(maxSnapshotBytes / 1048576)], "Snapshot exceeds the $1 MB safety limit"));
       return {
         html,
         sourceUrl: location.href,

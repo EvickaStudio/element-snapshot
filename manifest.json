@@ -1,8 +1,9 @@
 {
   "manifest_version": 2,
-  "name": "Element Snapshot",
-  "version": "1.3.7",
-  "description": "Select, clean, preview, and export a page element as standalone HTML or a portable asset bundle.",
+  "default_locale": "en",
+  "name": "__MSG_extensionName__",
+  "version": "1.3.8",
+  "description": "__MSG_extensionDescription__",
   "developer": {
     "name": "EvickaStudio",
     "url": "https://github.com/EvickaStudio/element-snapshot"
@@ -12,7 +13,6 @@
     "96": "icons/icon-96.png"
   },
   "permissions": ["activeTab", "storage", "clipboardWrite"],
-  "incognito": "not_allowed",
   "browser_specific_settings": {
     "gecko": {
       "id": "element-snapshot@evickastudio",
@@ -27,7 +27,7 @@
   },
   "background": { "scripts": ["background.js"] },
   "browser_action": {
-    "default_title": "Element Snapshot",
+    "default_title": "__MSG_extensionName__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"

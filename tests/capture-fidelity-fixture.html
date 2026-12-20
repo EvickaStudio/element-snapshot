@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <title>Capture regression and performance checks</title>
 <style>
+  @font-face { font-family: FixtureFont; src: local("Arial"); }
   body { font: 16px/1.4 system-ui; margin: 24px; }
   #subject { width: 460px; padding: 12px; color: rgb(180, 20, 30); background: #eee; }
   #reset { color: rgb(0, 0, 0); }
@@ -18,6 +19,8 @@
   #subject h2 { font-size: 30px; line-height: 36px; }
   #subject p { font-size: 18px; line-height: 28px; }
   .sprite-stroke { stroke: rgb(160, 20, 180); stroke-width: 2px; }
+  .black-border { border: 1px solid rgb(0, 0, 0); }
+  .twin { padding: 3px 5px; color: rgb(1, 2, 3); }
   iframe { width: 540px; height: 420px; border: 1px solid #aaa; }
 </style>
 <svg style="display:none"><defs><clipPath id="outside-clip"><rect width="20" height="20"/></clipPath><symbol id="styled-symbol" viewBox="0 0 32 32"><path class="sprite-stroke" d="M2 2L30 30"/></symbol></defs></svg>
@@ -36,6 +39,8 @@
   <snapshot-card><b slot="label">Assigned label</b><i>Unassigned content</i></snapshot-card>
   <snapshot-probe>Custom element</snapshot-probe>
   <img src="../icons/icon-48.png" alt="Loaded local image">
+  <span class="black-border">Black border on red text</span>
+  <b class="twin">Twin A</b><b class="twin">Twin B</b>
 </div>
 <pre id="result">Testing…</pre>
 <iframe id="baseline" data-element-snapshot-ui aria-hidden="true" style="position:fixed;left:-10000px;visibility:hidden"></iframe>
@@ -90,13 +95,59 @@
       "cloning does not execute custom constructors": constructorCalls === 1,
       "loaded image embedded": doc.querySelector("img").getAttribute("src").startsWith("data:image/"),
       "bundle keeps HTML clip definitions": !!bundleDoc.getElementById("outside-clip") && bundleDoc.querySelector('[aria-label="Clipped swatch"]').style.clipPath.includes("#outside-clip"),
+      "black border next to colored text": style(containing("Black border on red text")).borderTopColor === "rgb(0, 0, 0)",
+      "repeated styles share one class": [containing("Twin A"), containing("Twin B")].every((node) => !node.hasAttribute("style") && node.className === containing("Twin A").className && style(node).paddingLeft === "5px"),
+      "skipping asset data keeps image URLs": await createBuilder({ options: { ...options, omitAssetData: true } }).buildSnapshot(subject).then(({ html }) => !html.includes("data:image/") && html.includes("icons/icon-48.png")),
       "passive snapshot": !doc.querySelector("script,iframe,object,embed") && snapshot.html.includes("form-action 'none'"),
+      ...await runExportChecks(),
       ...await runFontCacheChecks()
     };
     window.captureResult = { checks, snapshot, bundled: { assetCount: bundled.assetCount, warnings: bundled.warnings } };
     document.querySelector("#result").textContent = Object.entries(checks).map(([name, passed]) => `${passed ? "PASS" : "FAIL"}: ${name}`).join("\n");
     return checks;
   })().catch((error) => { document.querySelector("#result").textContent = error.stack; throw error; });
+
+  async function runExportChecks() {
+    const probe = document.createElement("section");
+    probe.innerHTML = `
+      <i class="e0">Plain</i><b class="twin">One</b><b class="twin">Two</b>
+      <input type="password" value="initial-secret">
+      <button style="color:red;border:2px solid currentColor">Button</button>
+      <div style="display:flex"><span style="min-width:0">Flex item</span></div>
+      <h1 style="width:max-content;font-family:FixtureFont,sans-serif;overflow-wrap:break-word">Introduction</h1>
+      <p style="width:60px">Several words on separate lines</p>
+      <svg><path d="M1 1L2 2" style="d:path('M5 5L20 20')"/><use href="#large-symbol"/></svg>
+      <canvas width="80" height="80"></canvas>`;
+    const sprite = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    sprite.innerHTML = `<symbol id="large-symbol"><image href="data:image/png;base64,${"A".repeat(10000)}"/></symbol>`;
+    const input = probe.querySelector("input");
+    input.value = "live-secret";
+    const frame = document.createElement("iframe");
+    document.body.append(probe, sprite, frame);
+    try {
+      const capture = (extra) => createBuilder({ options: { ...options, stripPageMetadata: false, ...extra } }).buildSnapshot(probe);
+      const snapshot = await capture();
+      const bundle = await ElementSnapshotExport.bundleSnapshot(snapshot.html);
+      const compact = await capture({ omitAssetData: true });
+      const explicit = await capture({ includePasswords: true });
+      const loaded = new Promise((resolve) => frame.onload = resolve);
+      frame.srcdoc = snapshot.html;
+      await loaded;
+      const doc = frame.contentDocument;
+      const style = (selector) => frame.contentWindow.getComputedStyle(doc.querySelector(selector));
+      return {
+        "passwords excluded from HTML and ZIP by default": !/initial-secret|live-secret/.test(snapshot.html + bundle.html) && doc.querySelector("input").value === "",
+        "password inclusion preserves the original": explicit.html.includes("live-secret") && input.value === "live-secret",
+        "generated classes avoid page classes": style("i").color === getComputedStyle(probe.querySelector("i")).color && !doc.querySelector("b").classList.contains("e0"),
+        "button border follows currentColor": style("button").borderTopColor === "rgb(255, 0, 0)",
+        "explicit flex minimum survives": style("span").minWidth === "0px",
+        "tight labels stay on one line without forcing paragraphs": style("h1").textWrapMode === "nowrap" && style("p").textWrapMode === "wrap",
+        "CSS path overrides the d attribute": style("path").getPropertyValue("d") === getComputedStyle(probe.querySelector("path")).getPropertyValue("d"),
+        "asset omission reaches referenced symbols": snapshot.html.includes("A".repeat(10000)) && !compact.html.includes("data:image/"),
+        "canvas stays lossless": doc.querySelector("img").src === probe.querySelector("canvas").toDataURL("image/png")
+      };
+    } finally { probe.remove(); sprite.remove(); frame.remove(); }
+  }
 
   async function runFontCacheChecks() {
     const sheet = document.createElement("style");

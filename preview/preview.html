@@ -3,62 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Element Snapshot preview</title>
+  <title data-i18n="previewPageTitle">Element Snapshot preview</title>
   <link rel="stylesheet" href="preview.css">
 </head>
 <body>
   <header>
-    <div class="brand"><img class="mark" src="../icons/icon-96.png" alt=""><div><strong>Element Snapshot</strong><span id="meta">Loading capture…</span></div></div>
+    <div class="brand"><img class="mark" src="../icons/icon-96.png" alt=""><div><strong data-i18n="extensionName">Element Snapshot</strong><span id="meta" data-i18n="previewLoadingCapture">Loading capture…</span></div></div>
     <nav>
-      <button id="copy" class="quiet" type="button">Copy HTML</button>
-      <button id="download" class="quiet" type="button">Save HTML</button>
-      <button id="bundle" class="primary" type="button">Export ZIP</button>
+      <button id="copy" class="quiet" type="button" data-i18n="previewActionCopyHtml">Copy HTML</button>
+      <button id="download" class="quiet" type="button" data-i18n="previewActionSaveHtml">Save HTML</button>
+      <button id="bundle" class="primary" type="button" data-i18n="previewActionExportZip">Export ZIP</button>
     </nav>
   </header>
 
   <main>
     <section class="workspace">
       <div class="section-head">
-        <div><h1>Preview</h1><p id="previewSafety">Scripts are disabled in this isolated frame.</p></div>
+        <div><h1 data-i18n="previewHeading">Preview</h1><p id="previewSafety" data-i18n="previewSafetyNotice">Scripts are disabled in this isolated frame.</p></div>
         <div class="preview-tools">
-          <div class="background-control" title="Change only the preview background">
-            <span>Background</span>
-            <button id="previewBackground" class="background-toggle" type="button" data-background="white" aria-label="Switch preview background to black" aria-pressed="false">
-              <span class="background-option white">White</span>
-              <span class="background-option black">Black</span>
+          <div class="background-control" title="Change only the preview background" data-i18n-title="previewBackgroundControlTitle">
+            <span data-i18n="previewBackgroundLabel">Background</span>
+            <button id="previewBackground" class="background-toggle" type="button" data-background="white" aria-label="Switch preview background to black" data-i18n-aria-label="previewSwitchBgToBlack" aria-pressed="false">
+              <span class="background-option white" data-i18n="previewBackgroundWhite">White</span>
+              <span class="background-option black" data-i18n="previewBackgroundBlack">Black</span>
             </button>
           </div>
-          <button id="refresh" class="icon" type="button" title="Refresh preview" aria-label="Refresh preview">↻</button>
+          <button id="refresh" class="icon" type="button" title="Refresh preview" aria-label="Refresh preview" data-i18n-title="previewRefreshTitle" data-i18n-aria-label="previewRefreshTitle">↻</button>
         </div>
       </div>
-      <div class="preview-viewport" tabindex="0" role="region" aria-label="Scrollable capture preview">
-        <iframe id="preview" sandbox="allow-same-origin" title="Extracted element preview"></iframe>
+      <div class="preview-viewport" tabindex="0" role="region" aria-label="Scrollable capture preview" data-i18n-aria-label="previewViewportAriaLabel">
+        <iframe id="preview" sandbox="allow-same-origin" title="Extracted element preview" data-i18n-title="previewFrameTitle"></iframe>
       </div>
     </section>
 
     <aside>
       <section class="panel bundle-card">
-        <h2>ZIP bundle</h2>
-        <p class="muted">Creates <code>index.html</code> and an <code>assets/</code> folder with rewritten paths.</p>
-        <label><input id="extractEmbedded" type="checkbox" checked><span>Extract embedded images<small>Moves base64 and data URL assets into files</small></span></label>
-        <label><input id="extractSvg" type="checkbox" checked><span>Extract inline SVG icons<small>Saves each top-level SVG as a reusable file</small></span></label>
+        <h2 data-i18n="previewBundleHeading">ZIP bundle</h2>
+        <p class="muted" data-i18n="previewBundleDescription" data-i18n-code="index.html|assets/">Creates <code>index.html</code> and an <code>assets/</code> folder with rewritten paths.</p>
+        <label><input id="extractEmbedded" type="checkbox" checked><span><span class="option-title" data-i18n="previewOptionExtractEmbedded">Extract embedded images</span><small data-i18n="previewOptionExtractEmbeddedDesc">Moves base64 and data URL assets into files</small></span></label>
+        <label><input id="extractSvg" type="checkbox" checked><span><span class="option-title" data-i18n="previewOptionExtractSvg">Extract inline SVG icons</span><small data-i18n="previewOptionExtractSvgDesc">Saves each top-level SVG as a reusable file</small></span></label>
       </section>
 
-      <section class="panel stats" aria-label="Capture statistics">
-        <div class="coral"><span>Elements</span><strong id="nodes">—</strong></div>
-        <div class="lime"><span>HTML size</span><strong id="size">—</strong></div>
-        <div class="purple"><span>Dimensions</span><strong id="dimensions">—</strong></div>
-        <div class="green"><span title="Four printable ASCII characters per pseudo-token; other characters count individually">Est. input tokens</span><strong id="tokens">—</strong></div>
+      <section class="panel stats" aria-label="Capture statistics" data-i18n-aria-label="previewStatsAriaLabel">
+        <div class="coral"><span data-i18n="previewStatElements">Elements</span><strong id="nodes">—</strong></div>
+        <div class="lime"><span data-i18n="previewStatHtmlSize">HTML size</span><strong id="size">—</strong></div>
+        <div class="purple"><span data-i18n="previewStatDimensions">Dimensions</span><strong id="dimensions">—</strong></div>
+        <div class="green"><span title="Four printable ASCII characters per pseudo-token; other characters count individually" data-i18n="previewStatEstTokens" data-i18n-title="previewStatEstTokensTitle">Est. input tokens</span><strong id="tokens">—</strong></div>
       </section>
 
       <section class="code-panel">
-        <div class="section-head"><div><h2>Generated HTML</h2><p class="muted">Clean, standalone source</p></div></div>
+        <div class="section-head"><div><h2 data-i18n="previewGeneratedHtmlHeading">Generated HTML</h2><p class="muted" data-i18n="previewGeneratedHtmlSubheading">Clean, standalone source</p></div></div>
         <textarea id="code" spellcheck="false" readonly></textarea>
       </section>
     </aside>
   </main>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <script src="../shared/i18n.js"></script>
   <script src="../shared/quadtokens.js"></script>
   <script src="export.js"></script>
   <script src="preview.js"></script>
